@@ -1,0 +1,339 @@
+--define if plr is a mobile one or not
+local UIS = game:GetService("UserInputService")
+local Keyboard_User = UIS.KeyboardEnabled
+
+--PLR
+local Plr = game.Players.LocalPlayer
+
+repeat task.wait(0.1) until Plr.PlayerGui:FindFirstChild("MainGUI")
+--GUIs
+local MainGUI = Plr.PlayerGui.MainGUI
+local ShopGUI = MainGUI:FindFirstChild("Shop")
+local PreviewGUI = MainGUI:FindFirstChild("Preview")
+
+--fade time
+local TWTime = 0.7
+
+--SelfmadeFunctions
+local SelfmadeFunctions = require(game.ReplicatedStorage:FindFirstChild("Scripts"):FindFirstChild("ModuleScripts"):FindFirstChild("SelfmadeFunctions"))
+
+Plr.PlayerGui:WaitForChild("Sounds"):WaitForChild("BtnclickSound")
+--buttonclicksound
+local Buttonsound = Plr.PlayerGui:FindFirstChild("Sounds"):FindFirstChild("BtnclickSound")
+
+--for donos
+local Currentdon = nil
+
+--set up the table for the needed gui instances
+local GUI_Classes = {"ImageButton","TextButton","ScrollingFrame","Frame","ImageLabel","UIStroke","TextLabel"}
+
+local GUI_Instacestable = {}
+for _, thingy in ShopGUI:GetDescendants() do
+	for _, Class in GUI_Classes do
+		if thingy:IsA(Class) then
+			table.insert(GUI_Instacestable,thingy)
+		end
+	end
+end
+
+
+--if keyboard user then give commands gui
+if Keyboard_User then
+	local CommandsGUI = game.ReplicatedStorage.Guis.Commands:Clone()
+	CommandsGUI.Parent = Plr.PlayerGui.MainGUI
+	CommandsGUI.Enabled = true
+end
+
+
+local function PlayBtnsound ()
+	Buttonsound:Play()
+end
+
+
+
+local function OpenShop(bool)
+
+	--gui erscheinen+ShopGUI enablieren
+	ShopGUI.Enabled = true
+	SelfmadeFunctions.FadeAnyGui(GUI_Instacestable,0,TWTime,bool,true)
+
+end
+
+local function CloseShop ()
+
+	--sound spielen+gui verblassen+shopgui unenablieren
+	SelfmadeFunctions.FadeAnyGui(GUI_Instacestable,1,TWTime,true,true)
+	ShopGUI.Enabled = false
+
+end
+
+
+
+local function PreviewFPopUp (GPBtn)
+
+
+
+	--table einrichten
+	local ITbl = PreviewGUI:GetDescendants()
+
+	--unerwünschte Instanzen aus dem Table entfernen 
+
+	if string.sub(GPBtn.Name,6,7) == "11" then
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("GamepassName").Text = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild("Dono1"):GetAttribute("DonName")
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Desc").Text = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild("Dono1"):GetAttribute("Desc")
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Thumbnail").Image = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild("Dono1").Texture
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Buy"):SetAttribute("GP_ID",PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild("Dono1"):GetAttribute("DP_ID"))
+		table.remove(ITbl,table.find(ITbl,PreviewGUI.Showframe.switchL)) 
+		PreviewGUI.Showframe.switchL.Interactable = false
+		Currentdon = 1
+	else
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("GamepassName").Text = GPBtn:FindFirstChild("Name").Text
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Desc").Text = GPBtn:GetAttribute("GP_Desc")
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Thumbnail").Image = GPBtn.Image
+		PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Buy"):SetAttribute("GP_ID",GPBtn:GetAttribute("GP_ID"))
+		table.remove(ITbl,table.find(ITbl,PreviewGUI.Showframe.switchL)) 
+		table.remove(ITbl,table.find(ITbl,PreviewGUI.Showframe.switchR)) 
+		PreviewGUI.Showframe.switchL.Interactable = false
+		PreviewGUI.Showframe.switchR.Interactable = false
+	end
+
+	--shopgui auf unenabled setzen, previewgui erscheinen lassen
+	ShopGUI.Enabled = false
+	PreviewGUI.Enabled = true
+	SelfmadeFunctions.FadeAnyGui(ITbl,0,TWTime,false,true)
+	SelfmadeFunctions.FadeAnyGui(GUI_Instacestable,1,0,false,true)
+	--Itbl zurücksetzen
+	ITbl = {}
+
+
+end
+
+local function SwitchDonation(Num,Positive)
+
+	--switches uninteractable machen
+	PreviewGUI.Showframe.switchR.Interactable = false
+	PreviewGUI.Showframe.switchL.Interactable = false
+
+	--Zahl umkehren falls sie negativ sein soll
+	if Positive == false then
+		Num = Num * -1
+	end
+
+	--checken ob eine dono switchbar ist wenn nicht, beenden
+	if (Currentdon+Num) > 4 or (Currentdon+Num)< 1 then
+		return
+	end
+
+	--currentdon anpassen
+	Currentdon = Currentdon + Num
+
+	--Werte verändern
+	PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("GamepassName").Text = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild(tostring("Dono"..Currentdon)):GetAttribute("DonName")
+	PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Desc").Text = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild(tostring("Dono"..Currentdon)):GetAttribute("Desc")
+	PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Thumbnail").Image = PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild(tostring("Dono"..Currentdon)).Texture
+	PreviewGUI:FindFirstChild("Showframe"):FindFirstChild("Buy"):SetAttribute("GP_ID",PreviewGUI:FindFirstChild("DonFolder"):FindFirstChild(tostring("Dono"..Currentdon)):GetAttribute("DP_ID"))
+
+	--Transparenz der Switches verändern(jenachdem was für eine Currentdon)
+	if Currentdon == 1 then
+		PreviewGUI.Showframe.switchL.TextTransparency = 1
+	elseif Currentdon == 4 then
+		PreviewGUI.Showframe.switchR.TextTransparency = 1
+	else
+		PreviewGUI.Showframe.switchR.TextTransparency = 0
+		PreviewGUI.Showframe.switchL.TextTransparency = 0
+	end
+
+	--warten/Cooldown
+	task.wait(TWTime/2)
+
+	--switches wieder interactable machen(jenachdem was für eine currentdon)
+	if Currentdon == 1 then
+		PreviewGUI.Showframe.switchR.Interactable = true
+	elseif Currentdon == 4 then
+		PreviewGUI.Showframe.switchL.Interactable = true
+	else
+		PreviewGUI.Showframe.switchR.Interactable = true
+		PreviewGUI.Showframe.switchL.Interactable = true
+	end
+
+end
+
+local function BuyGP(Btn)
+
+	--gamepass/devproduct-Kauf-Frame erscheinen lassen
+	if type(Btn:GetAttribute("GP_ID")) == "number" and Btn.Parent:FindFirstChild("switchL").Interactable == false and Btn.Parent:FindFirstChild("switchR").Interactable == false then
+		game:GetService("MarketplaceService"):PromptGamePassPurchase(Plr,Btn:GetAttribute("GP_ID"))
+	else
+		if type(Btn:GetAttribute("GP_ID")) == "number" then
+			game:GetService("MarketplaceService"):PromptProductPurchase(Plr,Btn:GetAttribute("GP_ID"))
+		end
+	end
+
+end
+
+local function ClosePreview()
+
+	--gui unenablen
+	PreviewGUI.Enabled = false
+	--currentdon zurücksetzen
+	Currentdon = nil
+	SelfmadeFunctions.FadeAnyGui(PreviewGUI:GetDescendants(),1,0,false,true)
+
+
+end
+
+
+
+local function OpenMGUI()
+
+	ShopGUI.Parent:FindFirstChild("Mission").Enabled = true
+	SelfmadeFunctions.FadeAnyGui(ShopGUI.Parent:FindFirstChild("Mission"):GetDescendants(),0,TWTime,false,true)
+
+end
+
+local function CloseMGUI()
+
+	SelfmadeFunctions.FadeAnyGui(ShopGUI.Parent:FindFirstChild("Mission"):GetDescendants(),1,TWTime,false,true)
+	ShopGUI.Parent:FindFirstChild("Mission").Enabled = false
+
+end
+
+
+
+local function OpenInviteFrame()
+
+	local Success, Result = pcall (
+		function()
+			return game:GetService("SocialService"):CanSendGameInviteAsync(Plr)
+		end
+	)
+
+	if Result == true then
+		game:GetService("SocialService"):PromptGameInvite(Plr)
+	end
+
+end
+
+
+
+
+--events/connections
+
+for _,GPBtn in ShopGUI:FindFirstChild("ShopFrame"):GetChildren() do
+
+	if GPBtn:IsA("ImageButton") then
+		GPBtn.Activated:Connect(function()
+			PlayBtnsound()
+			PreviewFPopUp(GPBtn)
+		end)
+	end
+
+end
+
+ShopGUI.Parent:FindFirstChild("Preview"):FindFirstChild("Showframe"):FindFirstChild("Buy").Activated:Connect(function()
+	PlayBtnsound()
+	BuyGP(ShopGUI.Parent:FindFirstChild("Preview"):FindFirstChild("Showframe"):FindFirstChild("Buy"))
+end)
+
+for _, Thing in ShopGUI.Parent:FindFirstChild("Preview"):FindFirstChild("Showframe"):GetChildren() do
+
+	if string.sub(Thing.Name,1,6) == "switch" then
+		Thing.Activated:Connect(function()
+			if string.sub(Thing.Name,7,7) == "R" then
+				PlayBtnsound()
+				SwitchDonation(1,true)
+			elseif string.sub(Thing.Name,7,7) == "L" then
+				PlayBtnsound()
+				SwitchDonation(1,false)
+			end
+		end)
+	end
+
+end
+
+ShopGUI.Parent:FindFirstChild("Preview"):FindFirstChild("EscapeBtn").Activated:Connect(function()
+	PlayBtnsound()
+	ClosePreview()
+	OpenShop(false)
+end)
+
+
+
+ShopGUI:FindFirstChild("EscapeBtn").Activated:Connect(function()
+	PlayBtnsound()
+	ClosePreview()
+	CloseShop()
+end)
+
+
+ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("ShopButton").Activated:Connect(function()
+	--Buttonsound spielen
+	PlayBtnsound()
+
+	--Shopbutton deaktivieren
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("ShopButton").Interactable = false
+
+	--Shop öffnen, schliessen jenachdem wies gerade steht
+	if ShopGUI.Enabled == true and PreviewGUI.Enabled == false then
+		CloseShop()
+	elseif ShopGUI.Enabled == false and PreviewGUI.Enabled == true then
+		ClosePreview()
+		CloseShop()
+	elseif ShopGUI.Enabled == false and PreviewGUI.Enabled == false then
+		OpenShop(true)
+	end
+
+	task.wait(TWTime+0.1)
+	--Shopbutton wieder aktivieren
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("ShopButton").Interactable = true
+
+end)
+
+
+
+ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("MissionButton").Activated:Connect(function()
+	--Buttonsound spielen
+	PlayBtnsound()
+
+	--Button uninteractable machen
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("MissionButton").Interactable = false
+
+	--funktion aufrufen
+	if ShopGUI.Parent:FindFirstChild("Mission").Enabled == true then
+		CloseMGUI()
+	else
+		OpenMGUI()
+	end
+
+	task.wait(TWTime+0.1)
+
+	--Button wieder interactable machen
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("MissionButton").Interactable = true
+end)
+
+ShopGUI.Parent:FindFirstChild("Mission"):FindFirstChild("EscapeBtn").Activated:Connect(function()
+	--Buttonsound spielen
+	PlayBtnsound()
+
+	--funktion aufrufen
+	CloseMGUI()
+
+end)
+
+
+
+ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("InviteButton").Activated:Connect(function()
+	--Buttonsound spielen
+	PlayBtnsound()
+
+	--Button uninteractable machen
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("InviteButton").Interactable = false
+
+	--funktion aufrufen
+	OpenInviteFrame()
+
+	task.wait(1)
+	--Button wieder interactable machen
+	ShopGUI.Parent:FindFirstChild("MainButtons"):FindFirstChild("InviteButton").Interactable = true
+
+end)
