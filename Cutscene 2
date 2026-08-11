@@ -1,0 +1,547 @@
+
+--services
+local TS = game:GetService("TweenService")
+
+--self made functions
+local SMF = require(game.ReplicatedStorage.Scripts.ModuleScripts:FindFirstChild("SelfmadeFunctions"))
+
+
+
+--heli
+local Heli = game.Workspace.Heli
+
+--player data
+local PLR = game.Players.LocalPlayer
+local PlrChar = PLR.Character
+local PlrHumanoid = PlrChar:FindFirstChildOfClass("Humanoid")
+local PlrCam = workspace.CurrentCamera
+local plrgui = script.Parent
+
+--currentscenefolder
+local CurrentScenefolder 
+
+--gui data
+local Blackscreen = game.ReplicatedStorage.Guis:FindFirstChild("Blackscreen"):Clone()
+Blackscreen.Black.Transparency = 1
+Blackscreen.Enabled = true
+Blackscreen.Parent = plrgui
+local BlackscreenText = Blackscreen.TextLabel
+local Dialog = plrgui.MainGUI.Dialog
+local npcname = Dialog.NpcName.TextLabel
+npcname.Text = ""
+local npctext = Dialog.NpcText.TextLabel
+npctext.Text = ""
+npctext.MaxVisibleGraphemes = 0
+local npcpic = Dialog.NpcName.ImageLabel
+npcpic.Image = ""
+local CS_Text = game.ReplicatedStorage.Guis.CS_Text:Clone()
+CS_Text.Parent = plrgui
+
+--pilot
+local Pilot = Heli.Pilot
+
+--local citypos = Vector3.new(17592.703, 427.408, -803.983) + Vector3.new(15,-5,20)
+--local tlprtpos1 = Heli.Body:FindFirstChild("frontPassengerSeat").Position 
+
+---Script communication
+local REs = game.ReplicatedStorage.ScriptCommunication.RemoteEvents
+local RFs = game.ReplicatedStorage.ScriptCommunication.RemoteFunctions
+
+--weld
+local PlrWeld = Instance.new("WeldConstraint")
+PlrWeld.Parent = PlrChar.HumanoidRootPart
+PlrWeld.Part0 = PlrChar.HumanoidRootPart
+local PilotWeld = Instance.new("WeldConstraint")
+PilotWeld.Parent = Pilot.HumanoidRootPart
+PilotWeld.Part0 = Pilot.HumanoidRootPart
+
+
+--animations
+local PlrAnimtrack
+local Animtrack1
+
+--props
+local Breakfast
+local SpyGear
+
+--characters
+local Pilot = Heli.Pilot
+local Boss = game.ReplicatedStorage.Characters.BossV2
+
+--currentcframes
+local HeliCCF = Heli.CurrentCFrame
+local BossCCF = Instance.new("CFrameValue")
+BossCCF.Parent = Boss
+BossCCF.Name = "CurrentCFrame"
+local PlrCCF = Instance.new("CFrameValue")
+PlrCCF.Parent = PlrChar
+PlrCCF.Name = "CurrentCFrame"
+
+--helper functions
+local function SwitchThingsEnabledState (Bool:boolean) 
+
+	local Success = nil
+
+	--enable inventory
+	Success = pcall(function()
+		game.StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, Bool)
+	end)
+	if not Success then
+		warn("hi i am an error")
+	end
+
+	--enable playlist
+	game.SoundService.Playlist.PlaylistScript.Enabled = Bool
+	--enable main buttons
+	PLR.PlayerGui.MainGUI.MainButtons.Enabled = Bool
+	--enable switchperson-script
+	PLR.PlayerScripts.SwitchPersonSystem.Enabled = Bool
+	--enable emotes-gui
+	if PLR.PlayerGui:FindFirstChild("Emotes") then
+		PlR.PlayerGui.Emotes.Enabled = true
+	end
+
+end
+
+local function TypeText (TextLabel:TextLabel,Text:string,Time:number,CustomizedAddTime:number)
+
+	local AddTime
+
+	if typeof(CustomizedAddTime) == "number" then
+		AddTime = CustomizedAddTime
+	else
+		AddTime = 15
+	end
+	
+	if not TextLabel:IsA("TextLabel") then print("provided instance is not a textlabel") return end
+	
+	TextLabel.MaxVisibleGraphemes = 0
+	TextLabel.Text = Text
+
+	TS:Create(TextLabel,TweenInfo.new(Time,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{MaxVisibleGraphemes = string.len(Text)+AddTime}):Play()
+
+end
+
+local Tweening = false
+local Tweening1 = false
+
+--------------------
+--Main Preparation-- (0s)
+--------------------
+--disable player movement
+REs:FindFirstChild("Dis/EnableMovement"):FireServer(false)
+--set platformstand to true to prevent basic animations to play
+PlrHumanoid.PlatformStand = true
+--set the players camera to scriptable so the cutscene can be played
+PlrCam.CameraType = Enum.CameraType.Scriptable
+--getting the players profile thumbnail
+local R_Succes,PlrTN_Id = pcall(function() return game.Players:GetUserThumbnailAsync(PLR.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size420x420) end)
+--create Cutscene Folder in Workspace
+local CF = Instance.new("Folder")
+CF.Parent = game.Workspace
+CF.Name = "CurrentScene"
+local CurrentRigsF = Instance.new("Folder")
+CurrentRigsF.Name = "Rigs"
+CurrentRigsF.Parent = CF
+local CurrentPropsF = Instance.new("Folder")
+CurrentPropsF.Name = "Props"
+CurrentPropsF.Parent = CF
+local CurrentPlacesF = Instance.new("Folder")
+CurrentPlacesF.Name = "Places"
+CurrentPlacesF.Parent = CF
+
+
+-----------------------------
+--takeoff-scene preparation--
+-----------------------------
+--disable things
+SwitchThingsEnabledState(false)
+--set CurrentSceneFolder
+CurrentSceneFolder = game.ReplicatedStorage.CutsceneData.Cutscene2.Takeoff_Scene
+--set cam
+PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-2").CFrame
+--anchor PlrChars HRP 
+PlrChar.HumanoidRootPart.Anchored = true
+--task.wait(1)
+--Teleport player in heli
+PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+task.wait(0.1)
+--weld player to seat
+PlrWeld.Part1 = Heli.SeatParts.FR_Seat
+PlrWeld.Enabled = true
+--weld pilot to seat
+PilotWeld.Part1 = Heli.SeatParts.PilotSeat
+PilotWeld.Enabled = true
+task.wait(0.1)
+--unanchor PlrChar HRP and pilot hrp
+PlrChar.HumanoidRootPart.Anchored = false
+Pilot.HumanoidRootPart.Anchored = false
+--
+--setup sit anim for plr
+PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true) 
+--Animtrack1 = SMF.LoadAnim(Pilot,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true) 
+--set currentcframe
+HeliCCF.Value = Heli:GetPivot()
+task.wait(1)--just wait
+
+
+
+
+-----------------
+--takeoff-scene--
+-----------------
+--0
+--start spinning the rotors(2s)
+Heli.RotateAnglePS.Value = 0
+Heli.Rotors.MainRotor.RotorBlades.Rotor.RotationScript.Enabled = true
+Heli.Rotors.MiniRotor.RotorBlades.MiniRotor.RotationScript.Enabled = true
+TS:Create(Heli.RotateAnglePS,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Value = 250}):Play()
+task.wait(2)--2
+--start tweening plr cam(39sec.)
+TS:Create(PlrCam,TweenInfo.new(36,Enum.EasingStyle.Sine,Enum.EasingDirection.Out,0,false,0),{CFrame = CurrentSceneFolder.CamCFrames.Camera38.CFrame}):Play()
+--start tweening heli(36sec.)
+TS:Create(HeliCCF,TweenInfo.new(36,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Value = CurrentSceneFolder.PropCFrames.Heli38:GetPivot()}):Play()
+Tweening = true
+task.spawn(function()
+	while true do
+		Heli:PivotTo(HeliCCF.Value)
+		task.wait()
+		if Tweening == false then return end
+	end
+end)
+task.wait(34.9)--36.9
+--start fading blackscreen(1s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),0,1,false,false)
+task.wait(1.2)--38.1
+Tweening = false
+TypeText(BlackscreenText,"Ten minutes later...",1)
+
+------------------------------
+--resetting of takeoff-scene--
+------------------------------
+CurrentSceneFolder:Destroy()
+task.wait(1)
+
+
+-------------------------
+--fly-scene preparation--
+-------------------------
+--set CurrentSceneFolder
+CurrentSceneFolder = game.ReplicatedStorage.CutsceneData.Cutscene2.Flying_Scene
+--set cam
+PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera0.CFrame
+--Teleport heli and plrcharacter
+--PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+Heli:PivotTo(CurrentSceneFolder.PropCFrames.Heli0:GetPivot())
+task.wait(0.1)
+----weld player to seat
+--PlrWeld.Part1 = Heli.SeatParts.FR_Seat
+--PlrWeld.Enabled = true
+----weld pilot to seat
+--PilotWeld.Part1 = Heli.SeatParts.PilotSeat
+--PilotWeld.Enabled = true
+----unanchor PlrChar HRP and pilot hrp
+--PlrChar.HumanoidRootPart.Anchored = false
+--Pilot.HumanoidRootPart.Anchored = false
+--set heli currentcframe
+HeliCCF.Value = Heli:GetPivot()
+task.wait(1)--just wait
+
+
+-------------
+--fly-scene-- (55s)
+-------------
+--0
+TypeText(CS_Text.TextLabel,"BSS headquarters, 8 am",3)
+--fade blackscreen out(1s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),1,1,false,false)
+--start moving cam()
+TS:Create(PlrCam,TweenInfo.new(55,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{CFrame = CurrentSceneFolder.CamCFrames.Camera55.CFrame}):Play()
+--start moving heli()
+Tweening = true
+TS:Create(HeliCCF,TweenInfo.new(55,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Value = CurrentSceneFolder.PropCFrames.Heli55:GetPivot()}):Play()
+task.spawn(function()
+	while true do
+		Heli:PivotTo(HeliCCF.Value)
+		task.wait()
+		if Tweening == false then return end
+	end
+end)
+task.wait(1.1)--1.1
+-- reset blackscreentext
+BlackscreenText.Text = ""
+task.wait(1.9)--3
+--reset time text
+CS_Text.TextLabel.Text = ""
+task.wait(51)--54
+--fade blackscreen in(1s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),0,1,false,false)
+task.wait(1)--55
+--type blackscreentext
+TypeText(BlackscreenText,"In the boss office...",2)
+
+-----------------------
+--fly-scene resetting-- (2.5)
+-----------------------
+Tweening = false
+PlrAnimTrack:Stop()
+--disable plr weld
+PlrWeld.Enabled = false
+PlrWeld:Destroy()
+PlrWeld = nil
+--get rid of scenefolder
+CurrentSceneFolder:Destroy()
+--stop spinning rotors again, make rotorblades visible and spins invisible
+Heli.Rotors.MainRotor.RotorBlades.Rotor.RotationScript.Enabled = false
+Heli.Rotors.MiniRotor.RotorBlades.MiniRotor.RotationScript.Enabled = false
+Heli.Rotors.MainRotor.RotorBlades.Rotorblades.Transparency = 0
+Heli.Rotors.MiniRotor.RotorBlades.MiniRotorblades.Transparency = 0
+for _, thing in Heli.Rotors.MainRotor.RotorBlades.Rotor:GetChildren() do
+	if thing:IsA("Decal") then
+		thing.Transparency = 1
+	end
+end
+for _, thing in Heli.Rotors.MiniRotor.RotorBlades.MiniRotor:GetChildren() do
+	if thing:IsA("Decal") then
+		thing.Transparency = 1
+	end
+end
+task.wait(2.5)
+
+-------------------------------
+--breakfast scene preparation--
+-------------------------------
+--set CurrentSceneFolder
+CurrentSceneFolder = game.ReplicatedStorage.CutsceneData.Cutscene2.Breakfast_Scene
+--set cam
+PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-30.2").CFrame
+--anchor PlrChars HRP 
+PlrChar.HumanoidRootPart.Anchored = true
+--set boss
+Boss.HumanoidRootPart.Anchored = true
+Boss.Parent = CurrentRigsF
+--Teleport player and boss
+PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-30.2").HumanoidRootPart.CFrame) 
+Boss:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Boss0-30.2"):GetPivot())
+task.wait(0.1)
+--set CCFs
+PlrCCF.Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-30.2").HumanoidRootPart.CFrame
+BossCCF.Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Boss0-30.2"):GetPivot()
+--prepare props
+Breakfast = CurrentSceneFolder.Props.Breakfast
+Breakfast.Parent = CurrentPropsF
+SpyGear = CurrentSceneFolder.Props:FindFirstChild("FoldedUniform&Card")
+--setup plr toolnone anim
+PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,false) 
+--setup boss toolnone anim
+Animtrack1 = SMF.LoadAnim(Boss,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,false) 
+task.wait(1)--just wait
+
+-------------------
+--breakfast scene--
+-------------------
+--0
+--fade blackscreen out(0.5s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),1,0.5,false,false)
+task.wait(0.8)--0.8
+--make player and boss do handshake
+PlrAnimTrack:Play()
+Animtrack1:Play()
+task.wait(0.8)--1.6
+PlrAnimTrack:Stop()
+Animtrack1:Stop()
+--prepare dialog
+npcname.Text = "Boss"
+npcpic.Image = ""
+Dialog.Enabled = true
+--boss yapping(5s)
+TypeText(npctext,"Congratulations. You’ve successfully completed your training.",2.5)
+task.wait(5)--6.6
+--boss yapping(3s)
+TypeText(npctext,"Your badge -and your uniform.",3)
+task.wait(2)--8.6
+Animtrack1:Play()
+SpyGear.Parent = CurrentPropsF
+task.wait(0.5)--9.1
+PlrAnimTrack:Play()
+Animtrack1:Stop()
+task.wait(1)--10.1
+Dialog.Enabled = false
+PlrAnimTrack:Stop()
+SpyGear:Destroy()
+task.wait(1.5)--11.6
+--boss yapping(2s)
+Dialog.Enabled = true
+TypeText(npctext,"Wear them with pride, Agent "..PlrChar.Name.."!",2)
+task.wait(4)--15.6
+--prepare dialog
+npcname.Text = "You"
+if PlrTN_Id then
+	npcpic.Image = PlrTN_Id
+end
+npctext.Text = ""
+--plr yapping(1.5s)
+TypeText(npctext,"Thank you. I won’t let you down.”",1.5)
+task.wait(4)--19.6
+--boss yapping(1s)
+TypeText(npctext,"I’ve worked too hard for this.”",1)
+task.wait(2)--21.6
+--prepare dialog
+npcname.Text = "Boss"
+npcpic.Image = ""
+npctext.Text = ""
+--boss yapping(2.5s)
+TypeText(npctext,"However, how about we celebrate? Theres a massive breakfast waiting!",2.5)
+task.wait(5)--26.6
+--prepare dialog
+npcname.Text = "You"
+if PlrTN_Id then
+	npcpic.Image = PlrTN_Id
+end
+npctext.Text = ""
+--plr yapping(0.8s)
+TypeText(npctext,"Now that sounds perfect!",0.6)
+task.wait(1.6)--28.2
+--prepare dialog
+npcname.Text = "Boss"
+npcpic.Image = ""
+--boss yapping(0.8s)
+TypeText(npctext,"Ok then, lets take a seat!",1)
+--load walk anims
+PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false) 
+Animtrack1 = SMF.LoadAnim(Boss,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false) 
+task.wait(2)--30.2
+Dialog.Enabled = false
+--tween cam(4s)
+TS:Create(PlrCam,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera33.2-37.2").CFrame}):Play()
+--both walking to seat(3s)
+PlrAnimTrack:Play()
+Animtrack1:Play()
+Tweening = true
+TS:Create(PlrCCF,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr33.2-37.2").HumanoidRootPart.CFrame}):Play()
+task.spawn(function()
+	while true do
+		PlrChar:PivotTo(PlrCCF.Value)
+		task.wait()
+		if Tweening == false then return end
+	end
+end)
+Tweening1 = true
+TS:Create(BossCCF,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Boss33.2-37.2"):GetPivot()}):Play()
+task.spawn(function()
+	while true do
+		Boss:PivotTo(BossCCF.Value)
+		task.wait()
+		if Tweening1 == false then return end
+	end
+end)
+task.wait(3)--33.2
+--stop walk animations
+PlrAnimTrack:Stop()
+Animtrack1:Stop()
+--play sit animations
+PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true) 
+Animtrack1 = SMF.LoadAnim(Boss,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true) 
+--reset the boss office text
+BlackscreenText.Text = ""
+task.wait(3)--36.2
+--fade blackscreen in(1s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),0,1,false,false)
+task.wait(1)--37.2
+TypeText(BlackscreenText,"A MASSIVE breakfast later...",1)
+
+-----------------------------
+--resetting breakfast scene--
+-----------------------------
+--cleanup prop
+Breakfast:Destroy()
+Breakfast = nil
+--set tweening
+Tweening = false
+Tweening1 = false
+--reset anims
+PlrAnimTrack:Stop()
+Animtrack1:Stop()
+--destroy CCFs
+PlrCCF:Destroy()
+BossCCF:Destroy()
+--destroy scenefolder
+CurrentSceneFolder:Destroy()
+
+------------------------
+--preparing epic scene--
+------------------------
+--set CurrentSceneFolder
+CurrentSceneFolder = game.ReplicatedStorage.CutsceneData.Cutscene2.Epic_Scene
+--set cam
+PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+--Teleport player
+PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+task.wait(0.1)
+--prepare dialog
+npcname.Text = "You"
+if PlrTN_Id then
+	npcpic.Image = PlrTN_Id
+end
+npctext.Text = ""
+--set shirt and pants(if existing)
+if PlrChar:FindFirstChildOfClass("Shirt") and PlrChar:FindFirstChildOfClass("Pants") then
+	PlrChar:FindFirstChildOfClass("Shirt"):Destroy()
+	PlrChar:FindFirstChildOfClass("Pants"):Destroy()
+	game.ReplicatedStorage.Skins.Agent.Shirt:Clone().Parent = PlrChar
+	game.ReplicatedStorage.Skins.Agent.Pants:Clone().Parent = PlrChar
+end
+--setup plr idle anim
+PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,false) 
+task.wait(1)--just wait
+
+--------------
+--epic scene-- (8)
+--------------
+--0
+--fade blackscreen out(1s)
+SMF.FadeAnyGui(Blackscreen:GetChildren(),1,1,false,false)
+task.wait(1)--1
+--reset blackscreentext
+BlackscreenText.Text = ""
+--plr yapping(0.8s)
+Dialog.Enabled = true
+TypeText(npctext,"I actually made it!",1)
+task.wait(2)--3
+TypeText(npctext,"Dad… I’m getting closer.",1)
+task.wait(2)--5
+TypeText(npctext,"I will get these kidnappers and find you!",1)
+task.wait(2)--7
+Dialog.Enabled = false
+task.wait(1)--8
+
+--------------------
+--reset epic scene--
+--------------------
+CurrentSceneFolder:Destroy()
+
+-------------------
+--final resetting--
+-------------------
+--reset camera
+PlrCam.CameraType = Enum.CameraType.Custom
+--set main things
+SwitchThingsEnabledState(true)
+--unanchor Plrchar
+PlrChar:FindFirstChild("HumanoidRootPart").Anchored = false
+--reset PF
+PlrHumanoid.PlatformStand = false
+--give badge
+REs.GiveBadge:FireServer(4136832554472909)
+--give tool server sided(agentbadge)
+RFs.GiveGear:InvokeServer({["Gear1"]={
+	["Gear"] = game.ReplicatedStorage.Tools.OtherTools.ID_Card,
+	["Parent"] = PlrChar,
+	["Clone"]=true}
+})
+--destroy folder 
+CF:Destroy()
+task.wait(6.5)
+--self destruction
+script:Destroy()
+
