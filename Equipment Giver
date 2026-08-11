@@ -1,0 +1,478 @@
+-- Services
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Events = game:GetService("ReplicatedStorage"):FindFirstChild("Events")
+local Workspace = game:GetService("Workspace")
+
+--tables
+local ZoneConfig = {
+
+	["1"] = {
+		Handguns = true,
+		Autorifles = false,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,
+		Mission2 = 0,
+	},
+
+	["2"] = {
+		Handguns = false,
+		Autorifles = false,
+		Snipers = true,
+		stealthtools = false,
+		Mission1 = 0,--3
+		Mission2 = 0,
+
+	},
+
+	["3"] = {
+		Handguns = false,
+		Autorifles = true,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--3
+		Mission2 = 0,
+
+	},
+
+	["4"] = {
+		Handguns = true,
+		Autorifles = false,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--2
+		Mission2 = 0,
+
+	},
+
+	["5"] = {
+		Handguns = false,
+		Autorifles = true,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--7
+		Mission2 = 0,
+
+	},
+
+	["6"] = {
+		Handguns = true,
+		Autorifles = false,
+		Snipers = true,
+		stealthtools = false,
+		Mission1 = 0,--2
+		Mission2 = 0,
+
+	},
+
+	["7"] = {
+		Handguns = true,
+		Autorifles = false,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--4
+		Mission2 = 0,
+
+	},
+
+	["8"] = {
+		Handguns = true,
+		Autorifles = false,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--4
+		Mission2 = 0,
+
+	},
+
+	["9"] = {
+		Handguns = true,
+		Autorifles = true,
+		Snipers = false,
+		stealthtools = false,
+		Mission1 = 0,--7
+		Mission2 = 0,
+
+	},
+
+	["10"] = {
+		Handguns = true,
+		Autorifles = true,
+		Snipers = true,
+		stealthtools = false,
+		Mission1 = 0,--9
+		Mission2 = 0,
+
+	},
+
+	["11"] = {
+		Handguns = true,
+		Autorifles = true,
+		Snipers = false,
+		stealthtools = true,
+		Mission1 = "Get to the sniper tower.",
+		Mission2 = 0,
+
+	},
+
+	["12"] = {
+		Handguns = false,
+		Autorifles = false,
+		Snipers = true,
+		stealthtools = false,
+		Mission1 = "Shoot all visible enemies in the yard and on the towers.(0/9)",
+		Mission2 = 0,
+
+	},
+
+	["13"] = {
+		Handguns = true,
+		Autorifles = true,
+		Snipers = false,
+		stealthtools = true,
+		Mission1 = "Defuse the bomb before time runs out.",
+		Mission2 = 0,
+
+	},
+
+}
+local playerTouches = {} 
+--example: { 
+--[player] = { [zoneName] = bool } 
+--}
+
+
+local OLParams = OverlapParams.new()
+OLParams.MaxParts = 1
+OLParams.Tolerance = 0
+OLParams.BruteForceAllSlow = false
+OLParams.CollisionGroup = "ZHCG"
+OLParams.RespectCanCollide = false
+
+--folders
+local ToolZonesFolder = Workspace.Zones:FindFirstChild("ToolZones")
+
+
+local function getPlayerFromPart(part)
+	if not part then return nil end
+	if not part:FindFirstAncestorWhichIsA("Model") then return nil end
+	if not Players:GetPlayerFromCharacter(part:FindFirstAncestorWhichIsA("Model")) then return nil end
+	return Players:GetPlayerFromCharacter(part:FindFirstAncestorWhichIsA("Model"))
+end
+
+local function giveTools(player, zoneName)
+	
+	if not player:FindFirstChild("GunSelections") then repeat task.wait(0.1) until player:FindFirstChild("GunSelections") end
+
+	local playersselectedtools = {
+		Handguns = player:FindFirstChild("GunSelections"):FindFirstChild("Pistol").Value,
+		Autorifles = player:FindFirstChild("GunSelections"):FindFirstChild("AR").Value,
+		Snipers = player:FindFirstChild("GunSelections"):FindFirstChild("Sniper").Value
+	}
+
+	local zoneInfo = ZoneConfig[zoneName]
+	if not player or not zoneInfo then print("Player or zoneinfo missing, no tools could be given.") return end
+
+	local character = player.Character
+	local backpack = player.Backpack
+	local contaninerframe = player.PlayerGui:FindFirstChild("MainGUI"):FindFirstChild("Mission"):FindFirstChild("ContainerFrame")
+
+	for tooltypename, value in zoneInfo do
+
+		if (tooltypename == "Autorifles" or tooltypename == "Snipers" or tooltypename == "Handguns") and zoneInfo[tooltypename] == true then
+
+			local toolname = playersselectedtools[tooltypename]
+			local ToolInBP = backpack:FindFirstChild(toolname)
+			local ToolInChar = character:FindFirstChild(toolname)
+			if not ToolInBP and not ToolInChar  then
+
+				local toolFolder = ReplicatedStorage.Tools.Guns:FindFirstChild(tooltypename)
+				if toolFolder then
+
+					local tool = toolFolder:FindFirstChild(toolname)
+					if tool then
+
+						tool:Clone().Parent = backpack
+						--print("Gave "..tool.Name.." to player.")
+						
+					end
+					
+				end
+				
+			end
+
+		elseif tooltypename == "stealthtools" and zoneInfo[tooltypename]  == true then
+
+			local toolnames = {
+				"Lockpick",
+				"HackingDevice",
+				"Smokegrenade",
+				"Flashbang",
+				"CombatGloves"
+			}
+
+			for index,stringval in toolnames do
+
+				if not backpack:FindFirstChild(stringval) and not (character and character:FindFirstChild(stringval)) then
+					ReplicatedStorage.Tools.Equipment:FindFirstChild(stringval):Clone().Parent = backpack
+					--print("Gave "..stringval.." to player.")
+				end
+
+			end
+
+
+		elseif type(zoneInfo[tooltypename]) == "string" then
+
+			if contaninerframe:FindFirstChild(tooltypename).Text ~= value then
+				contaninerframe:FindFirstChild(tooltypename).Text = value
+				--print("Set Mission text.")
+			end
+
+		end
+
+	end
+	
+	
+end
+
+local function removeTools(player, zoneName)
+	
+	if player:FindFirstChild("GunSelections") then
+
+		repeat task.wait(0.2) until #player:FindFirstChild("GunSelections"):GetChildren() == 3 --warten für die GunSelections
+
+		local playersselectedtools = {
+			Handguns = player:FindFirstChild("GunSelections"):FindFirstChild("Pistol").Value,
+			Autorifles = player:FindFirstChild("GunSelections"):FindFirstChild("AR").Value,
+			Snipers = player:FindFirstChild("GunSelections"):FindFirstChild("Sniper").Value
+		}
+
+		local zoneInfo = ZoneConfig[zoneName]
+		if not player or not zoneInfo then print("Player or zoneinfo missing, no tools could be removed.") return end
+
+		local character = player.Character
+		local backpack = player.Backpack
+
+		for tooltypename, value in zoneInfo do
+            if not character then repeat task.wait(0.2) until character end
+			if tooltypename == "Autorifles" or tooltypename == "Snipers" or tooltypename == "Handguns" and workspace:FindFirstChild(character.Name) then
+
+				local toolname = playersselectedtools[tooltypename]
+
+				    if backpack:FindFirstChild(toolname) then
+						backpack:FindFirstChild(toolname):Destroy()
+					end
+					
+				if character:FindFirstChild(toolname) then
+					--place in backpack first to avoid tool bugs
+						character:FindFirstChild(toolname).Parent = player.Backpack
+						task.wait(0.2)
+						player.Backpack:FindFirstChild(toolname):Destroy()
+					end
+
+
+
+			elseif tooltypename == "stealthtools" then
+
+				local toolnames = {
+					"lockpick",
+					"hackingdevice",
+					"Smokegrenade",
+					"Flashbang",
+					"CombatGloves"
+				}
+				for index,stringval in toolnames do
+
+					if backpack:FindFirstChild(stringval)  then-->StealthTools in Backpack entfernen
+						backpack:FindFirstChild(stringval):Destroy() 
+					end
+					
+					if (character and character:FindFirstChild(stringval)) then-->StealthTools im Charcter entfernen
+						--place in backpack first to avoid tools bugs
+						character:FindFirstChild(stringval).Parent = player.Backpack
+						task.wait(0.1)
+						player.Backpack:FindFirstChild(stringval):Destroy()
+					end
+
+				end
+
+
+			end
+
+		end
+		
+	end
+
+end
+
+local function onZoneTouched(zonePart, CharacterPart)
+	local zoneName = zonePart.Name
+	local player = getPlayerFromPart(CharacterPart)
+	--break if touch debounce is active for player
+	if playerTouches[player][zoneName] == true then return end
+	--break if zonename is the same than before
+	if "System"..zoneName == player.ClientData.CurrentTS.Value then return end
+	--print("ZoneTouched")
+	
+	--check in which zone the player currently is and set the system value if its a target zone
+	if tonumber(zoneName) ~= nil then
+		if tonumber(zoneName) < 11 then
+			local Systemname = "System"..zoneName
+			player.ClientData.CurrentTS.Value = Systemname
+		end
+	end
+	
+	--give tools.
+	giveTools(player, zoneName)
+
+end
+
+local function onZoneTouchEnded(zonePart, otherPart)
+	local player = getPlayerFromPart(otherPart)
+	local zoneName = zonePart.Name
+	
+	-- DEBOUNCE: return if already processing for this player/zone combination
+	if playerTouches[player][zoneName] == true then
+		--print("already processing for this player/zone combination")
+		return
+	end
+	
+	--break if zonename already nil
+	if player.ClientData.CurrentTS.Value == "" then 
+		playerTouches[player][zoneName] = nil
+		return 
+	end
+	
+	--set touch debounce
+	playerTouches[player][zoneName] = true
+	
+	-- Wait for ClientData
+	if not player:FindFirstChild("ClientData") then 
+		repeat task.wait(0.1) until player:FindFirstChild("ClientData")  
+	end
+	
+	-- LOOP: Keep checking until player is FULLY out of the zone
+	local maxWaitTime = 3 -- Maximum time to wait (seconds)
+	local startTime = tick()
+	local playerFullyOut = false
+	
+	while tick() - startTime < maxWaitTime do
+		local character = player.Character
+		
+		local touchingParts = game.Workspace:GetPartsInPart(zonePart, OLParams)
+		local playerStillInZone = false
+		
+		for _, part in touchingParts do
+			if part:IsDescendantOf(character) then
+				playerStillInZone = true
+				break
+			end
+		end
+		
+		if not playerStillInZone then
+			-- Player is fully out of the zone
+			playerFullyOut = true
+			break
+		end
+		
+		-- Player still has parts in zone, wait and check again
+		task.wait(0.1)
+	end
+	
+	
+	--return if player is still in zone
+	if not playerFullyOut then
+		--set touch debounce back if plr table exists
+		if playerTouches[player] then
+			playerTouches[player][zoneName] = false
+		end
+		return --
+	end
+	
+	--set the current system value to "" for no current system
+	player.ClientData.CurrentTS.Value = ""
+	
+	--remove tools
+	removeTools(player, zoneName)
+	
+	--disable debounce
+	playerTouches[player][zoneName] = false
+end
+
+local function checkIfPlrInZone(player)
+	--print("checking if player spawned in zone.")
+	local character = player.Character
+	if not character then print("Plr has no character, couldnt check if he spawned in zone.") return end
+	for _, zonePart in ToolZonesFolder:GetChildren() do
+		if zonePart:IsA("Part") and ZoneConfig[zonePart.Name] then
+			local touchingParts = workspace:GetPartsInPart(zonePart,OLParams)
+			--print(touchingParts)
+			for _, part in touchingParts do
+				if part:IsDescendantOf(character) then 
+					
+					--print("Player spawned in a zone.")
+					onZoneTouched(zonePart, part)
+					break 
+					
+				end
+			end
+		end
+	end 
+
+end 
+
+local function setupZone(zonePart)
+	if not zonePart:IsA("Part") then print("A instance which is not a part is in Toolzones.") return end
+
+	zonePart.CanCollide = false
+	zonePart.Transparency = 1
+
+	zonePart.Touched:Connect(function(touchingPart)
+		if getPlayerFromPart(touchingPart) then onZoneTouched(zonePart, touchingPart) end
+	end)
+
+	zonePart.TouchEnded:Connect(function(touchingPart)
+		if getPlayerFromPart(touchingPart) then onZoneTouchEnded(zonePart, touchingPart) end
+	end)
+	
+end 
+
+---------------
+--connections--
+---------------
+
+Players.PlayerAdded:Connect(function(Newplayer)
+	Newplayer.CharacterAdded:Connect(function()
+		--register player in table(set debounce to true so system doesnt get set)
+		if not playerTouches[Newplayer] then
+			playerTouches[Newplayer] = {}
+			for zoneName, _ in ZoneConfig do
+				playerTouches[Newplayer][zoneName] = true
+			end
+		end
+		--wait until client handler is set up(so it reacts to system change)
+		task.wait(7)
+		--set debounce to false so the chek will work
+		for zoneName, _ in ZoneConfig do
+			playerTouches[Newplayer][zoneName] = false
+		end
+		--check if plr is in zone
+		checkIfPlrInZone(Newplayer)
+	end)
+end)
+
+--set up zones
+for _, zonePart in ToolZonesFolder:GetChildren() do
+	if ZoneConfig[zonePart.Name] then
+		setupZone(zonePart)
+	end
+end
+
+
+Players.PlayerRemoving:Connect(function(player)
+	--cleanup table
+	if playerTouches[player] then
+		playerTouches[player] = nil
+	end
+end)
