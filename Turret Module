@@ -1,0 +1,406 @@
+-- Original turret npc pack: https://create.roblox.com/marketplace/asset/7505090832/Turret
+
+local TurretModule = {}
+
+-- Services
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+--settings
+local MELEE_RANGE = 3
+local MELEE_DAMAGE_MIN = 18
+local MELEE_DAMAGE_MAX = 25
+local PUNCH_ANIMATION_DELAY = 0.4
+local PUNCH_COOLDOWN = 0.7
+local RELOAD_TIME = 3
+local ACCURACY_THRESHOLD = math.random(55,81)
+local SHOT_EFFECT_TIME = 0.04
+
+--plr reset debounces to prevent death-event-spam
+local PlrResetDBs = {}
+
+function TurretModule.initialize(turret)
+	
+	--Raycast parameters
+	local RC_Params = RaycastParams.new()
+	RC_Params.CollisionGroup = "Default"
+	RC_Params.BruteForceAllSlow = false
+	RC_Params.RespectCanCollide = false
+	RC_Params.FilterDescendantsInstances = {turret}
+	RC_Params.FilterType = Enum.RaycastFilterType.Exclude
+	RC_Params.IgnoreWater = true
+	
+	local function setupTurret(turret)
+		local data = {}
+
+		--references
+		data.turret = turret
+		data.rightHand = turret:FindFirstChild("RightHand")
+		data.hrp = turret:FindFirstChild("HumanoidRootPart")
+		data.humanoid = turret:FindFirstChildOfClass("Humanoid")
+		data.animator = data.humanoid:FindFirstChildOfClass("Animator")
+		data.settings = turret:FindFirstChild("Settings")
+		data.Scripts = ReplicatedStorage:FindFirstChild("Scripts")
+
+		--setting settings
+		data.humanoid.WalkSpeed = math.random(data.settings.WalkSpeed.Value-5, data.settings.WalkSpeed.Value+1)
+		data.team = data.settings.Team.Value
+		data.clip = data.settings.Ammo.Value
+		data.maxClip = data.settings.Ammo.Value
+		data.cooldown = tonumber(data.settings.Cooldown.Value)
+		data.maxRange = math.random(35, 65)
+		data.damage = math.random(data.settings.damage.Value-3, data.settings.damage.Value)
+
+		--status
+		data.cooldownActive = false
+		data.reloading = false
+		data.usingFists = false
+
+		if  data.maxClip == 17 then
+			data.gunCase = "Glockcase"
+		else
+			data.gunCase = "M4Case"
+		end
+
+		--patrol start position
+		data.settings.patrol:FindFirstChild("point1").Value = turret:FindFirstChild("UpperTorso").Position
+		data.startPos = data.settings.patrol:FindFirstChild("point1").Value
+
+		--gunparts
+		data.gun = data.rightHand.GUN
+		data.shootPart = data.gun.Parts.ShootPart
+		data.magPos = data.gun.Parts.Mag
+		data.dropMag = data.gun.Parts.dropMag
+		data.flash = data.shootPart.FLASH
+		data.muzzle = data.shootPart.MUZZLE
+		data.smoke = data.shootPart.Smoke
+		data.target = data.gun.targetpart
+		data.output = data.gun.Parts:FindFirstChild("output")
+		data.dropMagWeld = data.gun:FindFirstChild("Handle"):FindFirstChild("dropMag")
+		data.removescript = data.Scripts.Server.Remover
+
+		return data
+	end
+
+	local data = setupTurret(turret)
+
+	local function loadAnimations()
+		data.shootAnim = data.animator:LoadAnimation(data.turret.Animations.Shoot)
+		data.shootAnim.Name = "ShootAnim"
+		data.reloadAnim = data.animator:LoadAnimation(data.turret.Animations.Reload)
+		data.walkAnim = data.animator:LoadAnimation(data.turret.Animations.Walk)
+		data.punchAnim = data.animator:LoadAnimation(data.turret.Animations.Punch)
+	end
+
+	local function setupPatrol()
+		-- set up reset script
+		if not data.turret:FindFirstChild("resetscript") then
+			local resetScript = data.Scripts.Server:FindFirstChild("ResetScript"):Clone()
+			resetScript.Parent = data.turret
+			resetScript.Enabled = true
+		end
+
+		--set up patrol script
+		local patrolScript
+		if data.turret:FindFirstChild("patrol") then
+			patrolScript = data.turret:FindFirstChild("patrol")
+		else
+			patrolScript = data.Scripts.Server:FindFirstChild("PatrolScript"):Clone()
+			patrolScript.Parent = data.turret
+		end
+
+		--set patrol state
+		local Patroling
+		if #data.settings.patrol:GetChildren() == 1 then
+			Patroling = true
+		else
+			Patroling = false
+			patrolScript.Enabled = true
+			data.walkAnim:Play()
+		end
+
+		return patrolScript, Patroling
+	end
+
+	local function initializeWeapon()
+		--disable fist vfx
+		data.rightHand.A.Enabled = false
+		data.rightHand.B.Enabled = false
+		data.rightHand.C.Enabled = false
+
+		--weld magazine to weapon
+		data.dropMagWeld.Enabled = true
+		data.dropMag.Orientation = data.magPos.Orientation
+		data.dropMag.Position = data.magPos.Position
+
+		if data.settings.guntype.Value == "AR" then
+			data.shootAnim:Play()
+		end
+	end
+
+	local function updatePatrolBehavior(patrolScript, Patroling)
+		if patrolScript.Enabled == false and Patroling == false then
+			patrolScript.Enabled = true
+			if not data.walkAnim.IsPlaying then
+				data.walkAnim:Play()
+			end
+		elseif Patroling == true then
+			if (data.turret.UpperTorso.Position - data.startPos).Magnitude > 4 then
+				patrolScript.Enabled = true
+				if not data.walkAnim.IsPlaying then
+					data.walkAnim:Play()
+				end
+			else
+				if data.settings.guntype.Value == "PISTOL" then
+					data.shootAnim:Stop()
+				end
+				if data.walkAnim.IsPlaying then
+					data.walkAnim:Stop()
+				end
+			end
+		end
+	end
+
+	local function findClosestEnemy(patrolScript, Patroling)
+		local closestCharacter = nil
+		local closestDistance = math.huge
+
+		for _, player in game.Players:GetPlayers() do
+			if player.Character and player.TeamColor.Name ~= data.team then
+				local PlrChar = player.Character
+				local Plr_HRP = PlrChar:FindFirstChild("HumanoidRootPart")
+
+				if Plr_HRP then
+					local distance = (Plr_HRP.Position - data.turret.UpperTorso.Position).Magnitude
+
+					if distance < closestDistance and distance <= data.maxRange then
+						--check line of sight
+						local cf = CFrame.new(data.turret.UpperTorso.Position, Plr_HRP.Position)
+						local RaycastResult = game.Workspace:Raycast(data.turret.UpperTorso.Position, cf.LookVector * data.maxRange,RC_Params)
+						local part,position 
+						if RaycastResult then
+							part,position = RaycastResult.Instance, RaycastResult.Position
+						end
+						
+						--return in certain cases(when player is invincible or no part hit)
+						if not part then return end
+						if not part:FindFirstAncestorWhichIsA("Model") then return end
+						if not part:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid") then return end
+						if part:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):GetAttribute("vulnerable") == false then return end
+						
+						--check if the object hitted by the ray is actually the players character or if smth is between
+						local FoundChar = part:FindFirstAncestorWhichIsA("Model")
+						local FoundHumanoid = part.Parent:FindFirstChildOfClass("Humanoid") or part.Parent.Parent:FindFirstChildOfClass("Humanoid")
+
+						if FoundHumanoid == PlrChar.Humanoid then
+							closestCharacter = PlrChar
+							closestDistance = distance
+						end
+						
+					end
+					
+				end
+			end
+		end
+
+		
+		if not closestCharacter then
+			updatePatrolBehavior(patrolScript, Patroling)
+		end
+
+		return closestCharacter, closestDistance
+	end
+
+	local function meleeAttack(PlrHumanoid, character)
+		local Plr = game.Players:GetPlayerFromCharacter(character)
+		if PlrResetDBs[Plr.UserId] then return end
+		data.punchAnim:Play()
+		local Punchdamage = math.random(MELEE_DAMAGE_MIN, MELEE_DAMAGE_MAX)
+		-- damage plr, but only if he wont die, if he will die, fire the clientsided reset instead
+		if (PlrHumanoid.Health-Punchdamage) > 0 then
+			PlrHumanoid:TakeDamage(Punchdamage)
+		else
+			--set debounce
+			PlrResetDBs[Plr.UserId] = true
+			--fire client reset event
+			game.ReplicatedStorage.ScriptCommunication.RemoteEvents.ResetPlrCS:FireClient(game.Players:GetPlayerFromCharacter(PlrHumanoid.Parent))
+			--wait until plr is resetted
+			task.wait(3)
+			--remove debounce
+			PlrResetDBs[Plr.UserId] = nil
+		end
+		character.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(math.random(50, 90), math.random(50, 70), math.random(50, 90))
+
+		data.usingFists = true
+		data.gun.Parent = ReplicatedStorage.SystemStorages.SS_EnemysystemStorage.Enemy_Guns
+		data.cooldownActive = true
+
+		data.rightHand.Punch:Play()
+		data.rightHand.A.Enabled = true
+		data.rightHand.B.Enabled = true
+		data.rightHand.C.Enabled = true
+
+		if data.shootAnim.IsPlaying then
+			data.shootAnim:Stop()
+		end
+
+		data.punchAnim:Play()
+		task.wait(PUNCH_ANIMATION_DELAY)
+
+		data.rightHand.A.Enabled = false
+		data.rightHand.B.Enabled = false
+		data.rightHand.C.Enabled = false
+
+		task.wait(PUNCH_COOLDOWN)
+	end
+
+	local function shootTarget(PlrHumanoid, character, accuracy)
+		local Plr = game.Players:GetPlayerFromCharacter(character)
+		if PlrResetDBs[Plr.UserId] then return end
+		if not data.shootAnim.IsPlaying then
+			data.shootAnim:Play()
+		end
+
+		data.clip = data.clip - 1
+		data.cooldownActive = true
+
+		--shot effects
+		local case1 = ReplicatedStorage.SystemStorages.GunsystemStorage.GunCases:FindFirstChild(data.gunCase):Clone()
+		local remove = data.removescript:Clone()
+		remove.Parent = case1
+		remove:SetAttribute("Waittime",5)
+		remove.Enabled = true
+		case1.Parent = workspace
+		case1.Orientation = data.output.Orientation
+		case1.Position = data.output.Position
+
+		data.smoke.Enabled = true
+		data.muzzle.Enabled = true
+		data.flash.Enabled = true
+		data.shootPart.ShootSound:Play()
+
+		if accuracy <= ACCURACY_THRESHOLD then
+			-- damage plr, but only if he wont die, if he will die, fire the clientsided reset instead
+			if (PlrHumanoid.Health-data.damage) > 0 then
+				PlrHumanoid:TakeDamage(data.damage)
+			else
+				--set debounce
+				PlrResetDBs[Plr.UserId] = true
+				--fire client reset event
+				game.ReplicatedStorage.ScriptCommunication.RemoteEvents.ResetPlrCS:FireClient(game.Players:GetPlayerFromCharacter(PlrHumanoid.Parent))
+				--wait until plr is resetted
+				task.wait(3)
+				--remove debounce
+				PlrResetDBs[Plr.UserId] = nil
+			end
+			data.target.Position = character.Head.Position
+			data.shootPart.shot.Enabled = true
+			task.wait(SHOT_EFFECT_TIME)
+		else
+			--missed
+			data.target.Position = character.Head.Position + Vector3.new(
+				math.random(-3, 3), math.random(-3, 3), math.random(-3, 3))
+			data.shootPart.shot.Enabled = true
+			task.wait(SHOT_EFFECT_TIME)
+		end
+
+		--disable effects
+		data.shootPart.shot.Enabled = false
+		data.smoke.Enabled = false
+		data.muzzle.Enabled = false
+		data.flash.Enabled = false
+	end
+
+	local function reloadWeapon()
+		data.cooldownActive = true
+		data.shootPart.ReloadingSound:Play()
+		data.reloadAnim:Play()
+		data.reloading = true
+		data.dropMagWeld.Enabled = false
+
+		task.wait(RELOAD_TIME)
+
+		data.dropMagWeld.Enabled = true
+		data.dropMag.Orientation = data.magPos.Orientation
+		data.dropMag.Position = data.magPos.Position
+		data.reloading = false
+		data.clip = data.maxClip
+	end
+
+	local function engageTarget(character, distance)
+		data.patrolScript.Enabled = false
+
+		data.turret:SetPrimaryPartCFrame(data.turret.UpperTorso.CFrame:Lerp(
+			CFrame.new(data.turret.UpperTorso.Position, character.HumanoidRootPart.Position), 0.3))
+
+		data.humanoid:MoveTo(character.HumanoidRootPart.Position + Vector3.new(
+			math.random(-2, 2), 0, math.random(-2, 2)))
+
+		if not data.walkAnim.IsPlaying then
+			data.walkAnim:Play()
+		end
+
+		local humanoid = character:FindFirstChild("Humanoid")
+
+		--fighting logic
+		task.spawn(function()
+			if humanoid and not data.cooldownActive then
+				local accuracy = math.random(1, 100)
+
+				--melee-logic
+				if distance < MELEE_RANGE then
+					meleeAttack(humanoid, character)
+				else
+					data.usingFists = false
+					data.gun.Parent = data.rightHand
+
+					-- shoot logic
+					if data.clip > 0 and not data.reloading and not data.usingFists then
+						shootTarget(humanoid, character, accuracy)
+					elseif data.clip == 0 and not data.reloading then
+						reloadWeapon()
+					end
+				end
+
+				if not data.usingFists then
+					task.wait(data.cooldown)
+				end
+
+				data.cooldownActive = false
+			end
+		end)
+	end
+
+	loadAnimations()
+	data.patrolScript, data.Patroling = setupPatrol()
+	initializeWeapon()
+
+	--main loop
+	task.spawn(function()
+		while task.wait() do
+			if data.humanoid.Health <= 0 then
+				break
+			end
+
+			local closestCharacter, distance = findClosestEnemy(data.patrolScript, data.Patroling)
+
+			if closestCharacter then
+				engageTarget(closestCharacter, distance)
+			else
+				if data.usingFists then
+					data.cooldownActive = false
+					data.usingFists = false
+					data.gun.Parent = data.rightHand
+				end
+
+				if data.settings.guntype.Value ~= "PISTOL" then
+					data.shootAnim:Play()
+				end
+			end
+		end
+	end)
+
+	return data
+end
+
+return TurretModule
