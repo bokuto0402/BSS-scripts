@@ -1,0 +1,3648 @@
+-------------------------------------------
+--not variable values used for both cases--
+-------------------------------------------
+--services--
+local TS = game:GetService("TweenService")
+local SG = game.StarterGui
+local BS = game.BadgeService
+
+--module--
+local SMF = require(game.ReplicatedStorage.Scripts.ModuleScripts:FindFirstChild("SelfmadeFunctions"))
+
+--script communication--
+local REs = game.ReplicatedStorage.ScriptCommunication.RemoteEvents
+local RFs = game.ReplicatedStorage.ScriptCommunication.RemoteFunctions
+
+--plr--
+local PlR = game.Players.LocalPlayer
+--getting the players cam
+local PlrCam = game.Workspace.CurrentCamera
+
+--load gui--
+local Load_GUI = PlR.PlayerGui:FindFirstChild("Load")
+
+--Cutscene1-folder--
+local CDF = game.ReplicatedStorage.CutsceneData.Cutscene1
+
+local WelcomeBadgeID = 4052428395643633
+
+-----------------------------------
+--functions needed for both cases--
+-----------------------------------
+local function Switch_CT_ES (Bool) --Switch corethings enabled state
+
+	local Success = nil
+
+	--switch inventory enabled state
+	Success = pcall(function()
+		SG:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, Bool)
+	end)
+	if not Success then
+		warn("Inventory could not be disabled/enabled")
+	end
+
+	--switch playlist enabled state
+	game.SoundService.Playlist.PlaylistScript.Enabled = Bool
+	--wait for main gui if not existing
+	if not PlR.PlayerGui:FindFirstChild("MainGUI") then 
+		PlR.PlayerGui:WaitForChild("MainGUI")
+	end
+	--switch main gui enabled state
+	for _, Gui in PlR.PlayerGui.MainGUI:GetChildren() do
+		if Gui.Name  == "MainButtons" or Gui.Name == "Emotes" or Gui.Name == "Commands"  then
+			Gui.Enabled = Bool
+		end
+	end
+	PlR.PlayerGui.MainGUI.Dialog.Enabled = false
+	--switch switchperson-system enabled state
+	PlR.PlayerScripts.SwitchPersonSystem.Enabled = Bool
+	--switch movement enabled state
+	REs:FindFirstChild("Dis/EnableMovement"):FireServer(not Bool)
+	--switch platformstand enabled state
+	PlR.Character:FindFirstChildOfClass("Humanoid").PlatformStand = not Bool
+	--make char anchored/unanchored
+	PlR.Character.HumanoidRootPart.Anchored = not Bool
+	--switch customcam enabled state
+	if Bool == true then
+		PlrCam.CameraType = Enum.CameraType.Custom
+	elseif Bool == false then
+		PlrCam.CameraType = Enum.CameraType.Scriptable
+	end
+end
+
+--wait for leaderstats if not existing yet
+if not PlR:FindFirstChild("leaderstats") then
+	PlR:WaitForChild("leaderstats")
+end
+
+if (not BS:UserHasBadgeAsync(PlR.UserId,WelcomeBadgeID) and PlR.leaderstats.Stage == 0) or (PlR.Name == "Tomatgamer8" and PlR.leaderstats.Stage.Value == 0) then 
+	
+	-----------------
+	--static values--
+	-----------------
+
+	--cutscene folders--
+	local CF = Instance.new("Folder")
+	CF.Parent = game.Workspace
+	CF.Name = "CurrentScene"
+	local CurrentRigsF = Instance.new("Folder")
+	CurrentRigsF.Name = "Rigs"
+	CurrentRigsF.Parent = CF
+	local CurrentPropsF = Instance.new("Folder")
+	CurrentPropsF.Name = "Props"
+	CurrentPropsF.Parent = CF
+	local CurrentPlacesF = Instance.new("Folder")
+	CurrentPlacesF.Name = "Places"
+	CurrentPlacesF.Parent = CF
+
+	--Player data--
+	--getting Character-Data
+	local PlrChar = PlR.Character
+	local PlrHumanoid = PlrChar:WaitForChild("Humanoid")
+	local PlrShirtID = nil
+	local PlrPantsID = nil
+	if PlrChar:FindFirstChildOfClass("Shirt") and PlrChar:FindFirstChildOfClass("Pants") then
+		PlrShirtID = PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate
+		PlrPantsID = PlrChar:FindFirstChildOfClass("Pants").PantsTemplate
+	end
+	--create seat-weld
+	local WC = Instance.new("WeldConstraint")
+	WC.Part1 = PlrChar.HumanoidRootPart
+	WC.Parent = PlrChar.HumanoidRootPart
+	--getting the players profile thumbnail
+	local R_Succes,PlrTN_Id = pcall(function() return game.Players:GetUserThumbnailAsync(PlR.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size420x420) end)
+	--setup Plrs CurrentCFrame Value
+	local PlrCCV = Instance.new("CFrameValue")
+	PlrCCV.Name = "CurrentCFrame"
+	PlrCCV.Parent = PlrChar
+
+	--GUIs--
+	--prepare Cutscenetext-GUI
+	local BottomText = game.ReplicatedStorage.Guis:FindFirstChild("CS_Text"):Clone()
+	BottomText.TextLabel.MaxVisibleGraphemes = 0
+	BottomText.Parent = PlR.PlayerGui
+	--preparing dialogue GUI
+	local Dialog = PlR.PlayerGui.MainGUI.Dialog
+	Dialog.NpcName.TextLabel.Text = ""
+	Dialog.NpcText.TextLabel.MaxVisibleGraphemes = 0
+	--blackscreen
+	local Blackscreen = game.ReplicatedStorage.Guis:FindFirstChild("Blackscreen"):Clone()
+	Blackscreen.TextLabel.BackgroundTransparency = 1
+	Blackscreen.Black.Transparency = 1
+	Blackscreen.TextLabel.TextTransparency = 0
+	Blackscreen.Parent = PlR.PlayerGui
+	Blackscreen.Enabled = true
+	local BlackscreenChildren = Blackscreen:GetChildren()-->so to table has to be set up only once
+	--set up skip button
+	local SkipButtonGUI = game.ReplicatedStorage.Guis:FindFirstChild("SB_Container"):Clone()
+	SkipButtonGUI.Parent = PlR.PlayerGui
+	SkipButtonGUI.SkipButton.Text = "skip background story"
+
+	--sounds
+	local MemorySwoosh = game.SoundService.CutsceneSFX.SoundEffects.MemorySwoosh
+	local TimeWarp = game.SoundService.CutsceneSFX.SoundEffects.TimeWarp
+	
+	--heli
+	local Heli = game.ReplicatedStorage.SystemStorages.HeliSystemStorage.Heli
+	
+	--id of welcome badge--
+	local WelcomebadgeId = 4052428395643633
+
+	-------------------
+	--variable values--
+	-------------------
+	local PilotSittingAnim
+
+	local PlrAnimTrack
+	local PlrAnimTrack2
+	local PlrAnimTrack3
+	local PlrAnimTrack4
+	local PlrAnimTrack5
+	local PlrAnimTrack6
+
+	local AnimTrack1
+	local AnimTrack2
+	local AnimTrack3
+	local AnimTrack4
+	local AnimTrack5
+	local AnimTrack6
+	local AnimTrack7
+	local AnimTrack8
+	local AnimTrack9
+	local AnimTrack10
+	local AnimTrack11
+	local AnimTrack12
+	local AnimTrack13
+	local AnimTrack14
+	local AnimTrack15
+	local AnimTrack16
+	local AnimTrack17
+	local AnimTrack18
+	local AnimTrack19
+
+	local Gear1
+	local Gear2
+	local Gear3
+	local Gear4
+	local Gear5
+	local Gear6
+	local Gear7
+	local Gear8
+
+	local Pilot
+	local Char1
+	local Char2
+	local Char3
+	local Char4
+	local Char5
+	local Char6
+	local Char7
+	local Char8
+	local Char9
+	local Char10
+	local Char11
+	local Char12
+	local Char13
+	local Char14
+	local Char15
+	local Char16
+	local Char17
+	local Char18
+	local Char19
+
+	local Prop1
+	local Prop2
+	local Prop3
+
+	local CurrentSceneFolder
+
+	local CurrentSoundTrack
+
+	local Tweening
+	local Tweening1
+
+	-------------------------------------
+	--function only needed for cutscene--
+	-------------------------------------
+	local function TypeText (TextLabel:TextLabel,Text:string,Time:number,CustomizedAddTime:number)
+
+		local AddTime
+
+		if typeof(CustomizedAddTime) == "number" then
+			AddTime = CustomizedAddTime
+		else
+			AddTime = 15
+		end
+
+		TextLabel.MaxVisibleGraphemes = 0
+		TextLabel.Text = Text
+
+		TS:Create(TextLabel,TweenInfo.new(Time,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{MaxVisibleGraphemes = string.len(Text)+AddTime}):Play()
+
+	end
+	
+	local function ResetToDefault()
+		--reset lighting to default--
+		game.Lighting.PastEffect.Enabled = false
+		if game.Lighting.Fog:FindFirstChild("ClearMorningSky")	then
+			game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		end
+		game.Lighting.Fog.Density = 0.4
+		game.Lighting.Ambient = Color3.fromRGB(255,255,255)
+		game.Lighting.ClockTime = 6.3
+		--reset places--
+		for _, place in ipairs(CurrentPlacesF:GetChildren()) do
+			place:Destroy()
+		end
+		--reset characters--
+		for _, char in ipairs(CurrentRigsF:GetChildren()) do
+			char:Destroy()
+		end
+		Char1 = nil
+		Char2 = nil
+		Char3 = nil
+		Char4 = nil
+		Char5 = nil
+		Char6 = nil
+		Char7 = nil
+		Char8 = nil
+		Char9 = nil
+		Char10 = nil
+		Char11 = nil
+		Char12 = nil
+		Char13 = nil
+		Char14 = nil
+		Char15 = nil
+		Char16 = nil
+		Char17 = nil
+		Char18 = nil
+		Char19 = nil
+		--reset props--
+		for _, prop in ipairs(CurrentPropsF:GetChildren()) do
+			prop:Destroy()
+		end
+		Prop1 = nil
+		Prop2 = nil
+		Prop3 = nil
+		--reset to training clothes--
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = "http://www.roblox.com/asset/?id=15200360925"
+			PlrChar:FindFirstChildOfClass("Shirt").Color3 = Color3.fromRGB(255,255,255)
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = "http://www.roblox.com/asset/?id=7825739"
+			PlrChar:FindFirstChildOfClass("Pants").Color3 = Color3.fromRGB(255,255,255)
+		end
+		
+		--set plrs size
+		PlrChar:ScaleTo(1)
+		--reset plr animations
+		if PlrAnimTrack then PlrAnimTrack:Stop() PlrAnimTrack = nil end
+		if PlrAnimTrack1 then PlrAnimTrack1:Stop() PlrAnimTrack1 = nil end
+		if PlrAnimTrack2 then PlrAnimTrack2:Stop() PlrAnimTrack2 = nil end
+		if PlrAnimTrack3 then PlrAnimTrack3:Stop() PlrAnimTrack3 = nil end
+		if PlrAnimTrack4 then PlrAnimTrack4:Stop() PlrAnimTrack4 = nil end
+		if PlrAnimTrack5 then PlrAnimTrack5:Stop() PlrAnimTrack5 = nil end
+		if PlrAnimTrack6 then PlrAnimTrack6:Stop() PlrAnimTrack6 = nil end
+		--reset animations
+		if AnimTrack1 then AnimTrack1:Stop() AnimTrack1 = nil end
+		if AnimTrack2 then AnimTrack2:Stop() AnimTrack2 = nil end
+		if AnimTrack3 then AnimTrack3:Stop() AnimTrack3 = nil end
+		if AnimTrack4 then AnimTrack4:Stop() AnimTrack4 = nil end
+		if AnimTrack5 then AnimTrack5:Stop() AnimTrack5 = nil end
+		if AnimTrack6 then AnimTrack6:Stop() AnimTrack6 = nil end
+		if AnimTrack7 then AnimTrack7:Stop() AnimTrack7 = nil end
+		if AnimTrack8 then AnimTrack8:Stop() AnimTrack8 = nil end
+		if AnimTrack9 then AnimTrack9:Stop() AnimTrack9 = nil end
+		if AnimTrack10 then AnimTrack1:Stop() AnimTrack10 = nil end
+		if AnimTrack11 then AnimTrack1:Stop() AnimTrack11 = nil end
+		if AnimTrack12 then AnimTrack1:Stop() AnimTrack12 = nil end
+		if AnimTrack13 then AnimTrack1:Stop() AnimTrack13 = nil end
+		if AnimTrack14 then AnimTrack1:Stop() AnimTrack14 = nil end
+		if AnimTrack15 then AnimTrack1:Stop() AnimTrack15 = nil end
+		if AnimTrack16 then AnimTrack1:Stop() AnimTrack16 = nil end
+		if AnimTrack17 then AnimTrack1:Stop() AnimTrack17 = nil end
+		if AnimTrack18 then AnimTrack1:Stop() AnimTrack18 = nil end
+		if AnimTrack19 then AnimTrack1:Stop() AnimTrack19 = nil end
+		--stop sound tracks
+		if CurrentSoundTrack then CurrentSoundTrack:Stop() CurrentSoundTrack = nil end
+		--set blackscreen
+		Blackscreen.Enabled = true
+		Blackscreen.Black.BackgroundTransparency = 0
+		Blackscreen.TextLabel.Text = ""
+		Blackscreen.TextLabel.TextTransparency = 0
+		--disable skip button(not needed anymore)
+		SkipButtonGUI.Enabled = false
+		SkipButtonGUI:Destroy()
+		--wait
+		task.wait(1)
+	end
+	
+	------------------
+	--cutscene parts--
+	------------------
+	local function PlayIntroCutscene()	
+
+		--------------------------
+		--Heli-Scene Preparation-- (2.7s)
+		-------------------------
+		--set Currentscenefolder
+		CurrentSceneFolder = CDF.HeliCutscene
+		--get Heli & Pilot 
+		Heli = game.ReplicatedStorage.SystemStorages.HeliSystemStorage.Heli
+		Heli.Parent = CurrentPropsF
+		Pilot = game.ReplicatedStorage.Characters.Pilot-->Pilot
+		Pilot.Parent = CurrentRigsF
+		--Pivot heli
+		Heli:PivotTo(CurrentSceneFolder.PropCFrames.Heli0:GetPivot())
+		-- Anchor PlrChar and Pilot
+		Pilot.HumanoidRootPart.Anchored = true
+		PlrChar.HumanoidRootPart.Anchored = true
+		--Change the Plrs Clothes to BSS-clothes if he has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = "http://www.roblox.com/asset/?id=15200360925"
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = "http://www.roblox.com/asset/?id=7825739"
+		end
+		--teleport player to 0,0,0 for the server(to avoid bugs)
+		REs.TeleportChar:FireServer(PlrChar,CFrame.new(),nil,1) --Char,TargetCFrame,Anchor,Trans
+		task.wait(1)--to teleport
+		--teleport player to where we actually want him
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		--teleport Pilot to Seat
+		Pilot:PivotTo(CurrentSceneFolder.RigCFrames.Pilot:GetPivot()) --Char,TargetPos,TargetOrientation,Anchor,Trans
+		-- Rotoren anfangen drehen und Sound anfangen abspielen
+		Heli.Rotors.MainRotor.RotorBlades.Rotor.RotationScript.Enabled = true
+		Heli.Rotors.MiniRotor.RotorBlades.MiniRotor.RotationScript.Enabled = true
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		--locking players cam to the first part
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-6").CFrame
+		--play pilot-sitanimation and plr-sitanimation
+		PilotSittingAnim = SMF.LoadAnim(Pilot,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)  -->SitAnimationTrack Pilot
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)  -->SitAnimationTrack Player
+		--wait to make sure characters got teleported    
+		task.wait(0.7) 
+		--weld player and pilot to seat
+		WC.Enabled = true
+		WC.Part0 = Heli.SeatParts.FR_Seat
+		WC.Part1 = PlrChar.HumanoidRootPart
+		WC.Parent = PlrChar.HumanoidRootPart
+		Pilot.HumanoidRootPart.SeatWeld.Part1 = Heli.SeatParts.PilotSeat
+		Pilot.HumanoidRootPart.SeatWeld.Enabled = true
+		--set heli currentcframe
+		Heli.CurrentCFrame.Value = CurrentSceneFolder.PropCFrames.Heli0:GetPivot()
+		--wait for one second to make sure the server has set the trans
+		task.wait(1)
+		--unanchor player and pilots HRP
+		PlrChar.HumanoidRootPart.Anchored = false
+		Pilot.HumanoidRootPart.Anchored = false
+		--setting the players character Transparency back to 0, but only for the client
+		SMF.SetCharacterTrans(PlrChar,0)
+		--fade blackscreen out, destroy load_GUI later cuz blackscreen=part of loadingscreen
+		TS:Create(Load_GUI.Black,TweenInfo.new(1.1,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{BackgroundTransparency = 1}):Play()
+		--set soundtrack
+		CurrentSoundTrack = game.SoundService.CutsceneSFX.Soundtracks.Countdown
+		--start playing cutscene music
+		CurrentSoundTrack:Play()
+
+		----------------
+		--Heli cutscene- (42s)
+		----------------
+		--start fly-tween
+		TS:Create(Heli.CurrentCFrame,TweenInfo.new(40,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,0,false,0),{Value = CurrentSceneFolder.PropCFrames.Heli40:GetPivot()}):Play()
+		Tweening1 = true
+		task.spawn(function()
+			while true do
+				Heli:PivotTo(Heli.CurrentCFrame.Value)
+				task.wait()
+				if Tweening1 == false then return end
+			end
+		end)
+		--type bottom text
+		BottomText.Enabled = true
+		TypeText(BottomText.TextLabel,"BSS test campus, 6 am",3)
+		task.wait(6)--6
+		Load_GUI:Destroy()
+		Load_GUI = nil
+		--remove the text after 6 seconds
+		BottomText.TextLabel.Text = ""
+		--start tweening cam to facecampart
+		TS:Create(PlrCam,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{CFrame = CurrentSceneFolder.CamCFrames.Camera10.CFrame}):Play()
+		task.wait(4)--10
+		--enable dialog, set text
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"This is it…",3)
+		--moving cam with facepart
+		Tweening = true
+		task.spawn(function()
+			while true do
+				PlrCam.CFrame = Heli.FacecamPart.CFrame
+				task.wait()
+				if Tweening == false then return end
+			end
+		end)
+		task.wait(6)--16
+		TypeText(Dialog.NpcText.TextLabel,"Today decides everything.",3)
+		task.wait(8)--24
+		TypeText(Dialog.NpcText.TextLabel,"If I fail now, all that training meant nothing.",3)
+		task.wait(6)--30
+		TypeText(Dialog.NpcText.TextLabel,"No.",3)
+		task.wait(2)--32
+		TypeText(Dialog.NpcText.TextLabel,"I won’t fail.",3)
+		task.wait(4)--36
+		TypeText(Dialog.NpcText.TextLabel,"Stay calm. Focus.",3)
+		task.wait(3)--39
+		Tweening = false
+		--print(PlrCam.CFrame)
+		--camera starting to zoom out
+		TS:Create(PlrCam,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera41-42").CFrame}):Play()
+		--Rotors starting to spin slower
+		TS:Create(Heli.RotateAnglePS,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Value = 0}):Play()
+		task.wait(1)--40
+		Tweening1 = false
+		Load_GUI = nil
+		--disable Dialog
+		Dialog.Enabled = false
+		--Fade soundtrack
+		TS:Create(CurrentSoundTrack,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Volume = 0}):Play()
+		--fade blackscreen in, set props first
+		Blackscreen.Enabled = true
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		--play timewarp(5s)
+		TimeWarp:Play()
+		task.wait(2)--42
+		TypeText(Blackscreen.TextLabel,"7 years before....",3)
+
+
+		---------------------
+		--resetting things -- (0s)
+		---------------------
+		--reset things (disable Weld, stop music, delete music, workspace folder, RP folder)
+		WC.Enabled = false
+		CurrentSoundTrack:Stop()
+		CurrentSoundTrack:Destroy()
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		Pilot.Parent = Heli
+		Heli.Parent = game.Workspace
+		CurrentSceneFolder:Destroy()
+
+	end
+
+	local function PlayBS_Cutscene()
+
+		--setup reset button
+		SkipButtonGUI.Enabled = true
+
+		--to set gear
+		RFs.GiveGear.OnClientInvoke= 
+			function(returnedGT) 
+				--print("set the gears because client was invoked")
+				Gear1 = returnedGT["Gear1"] 
+				Gear2 = returnedGT["Gear2"] 
+				Gear3 = returnedGT["Gear3"] 
+				Gear4 = returnedGT["Gear4"] 
+				Gear5 = returnedGT["Gear5"] 
+				Gear6 = returnedGT["Gear6"] 
+				Gear7 = returnedGT["Gear7"] 
+				Gear8 = returnedGT["Gear8"] 
+			end
+		
+		--to disconnect when player hits skip
+		local SkipFlag = false
+		SkipButtonGUI.SkipButton.Activated:Connect(function() 
+			SkipFlag = true
+		end)
+		
+		if 67 == 0 then
+		
+		-------------------------
+		--preparing Swing Scene-- (3s)
+		-------------------------
+		--place Backgroundstorysuburb in WS
+		CDF.Places.BackgroundstorySuburb.Parent = CurrentPlacesF
+		--set CurrentSceneFolder
+		CurrentSceneFolder = CDF.Memories.Swinging
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.PastEffect.Enabled = true
+		game.Lighting.ClockTime = 14
+		game.Lighting.ClearMorningSky.Parent = game.Lighting.Fog
+		--anchor PlrChars HRP
+		PlrChar.HumanoidRootPart.Anchored = true
+		--set Char1(Sis)
+		Char1 = game.ReplicatedStorage.Characters.Sis
+		Char1.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char1:ScaleTo(0.9)
+		--set plrs size
+		PlrChar:ScaleTo(0.75)
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--Teleport player and sis-character to scene
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames.Sis:GetPivot()) 
+		--set Prop1(Swingset)
+		Prop1 = CurrentSceneFolder.Props.SwingSet
+		Prop1.Parent = CurrentPropsF
+		--set sis face and clothes
+		Char1.Head.face.ColorMap = CurrentSceneFolder.RigCFrames.Sis.Head:FindFirstChild("focused girl face (black)").ColorMap
+		Char1.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames.Sis.Shirt.ShirtTemplate
+		Char1.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames.Sis.Pants.PantsTemplate
+		--Change the Plrs Clothes to normal clothes if he has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			--print("just resetted to plrs own clothes since he has classic ones")
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = PlrShirtID
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = PlrPantsID
+		end
+		--weld player to seat
+		WC.Part0 = Prop1.TheSwing.Seat
+		WC.Enabled = true
+		--unanchor PlrChar HRP
+		PlrChar.HumanoidRootPart.Anchored = false
+		--setup sit anim
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true) 
+		--set new soundtrack
+		CurrentSoundTrack = game.SoundService.CutsceneSFX.Soundtracks:FindFirstChild("Beneath_the_Dread_Moon")
+		task.wait(1)--just wait
+		if SkipFlag == true then ResetToDefault() return end
+
+
+		------------------
+		--swing cutscene-- (6.5s)
+		------------------
+		--SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		CurrentSoundTrack:Play()
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--reset text
+		Blackscreen.TextLabel.Text = ""
+		--make swing accelerate
+		for _, Hinge in Prop1.TheSwing.SwingHinges:GetChildren() do
+			TS:Create(Hinge,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{AngularVelocity = 1200}):Play()
+		end
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--make swing decelerate
+		for _, Hinge in Prop1.TheSwing.SwingHinges:GetChildren() do
+			TS:Create(Hinge,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{AngularVelocity = -1.75}):Play()
+		end
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--make swing accelerate
+		for _, Hinge in Prop1.TheSwing.SwingHinges:GetChildren() do
+			TS:Create(Hinge,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{AngularVelocity = 1200}):Play()
+		end
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--make swing decelerate
+		for _, Hinge in Prop1.TheSwing.SwingHinges:GetChildren() do
+			TS:Create(Hinge,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{AngularVelocity = -1.75}):Play()
+		end
+		--start fading black
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--screen is black
+
+
+		----------------
+		--reset things-- (0s)
+		----------------
+		--turn speed off
+		for _, Hinge in Prop1.TheSwing.SwingHinges:GetChildren() do
+			Hinge.AngularVelocity = 0
+			Hinge.ActuatorType = Enum.ActuatorType.None
+		end
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+		Char1.Head.face.ColorMap = ""
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Prop1.Parent = CurrentPlacesF.BackgroundstorySuburb.Playground
+		WC.Enabled = false
+		Prop1 = nil
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+
+
+
+
+		-------------------------------
+		--preparing football cutscene-- (1s)
+		-------------------------------
+		--set cutscene Folder
+		CurrentSceneFolder = CDF.Memories.Footbaaal
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting(10, no fog)
+		game.Lighting.ClockTime = 10
+		--anchor plrchar
+		PlrChar.HumanoidRootPart.Anchored = true
+		--set chars
+		Char1 = game.ReplicatedStorage.Characters.Teammate -->Teammate
+		Char2 = game.ReplicatedStorage.Characters.EnemyPlayer-->EnemyPlayer
+		Char3 = game.ReplicatedStorage.Characters:FindFirstChild("EnemyPlayer2")-->Enemyplayer2
+		Char4 = game.ReplicatedStorage.Characters.EnemyGoalie-->EnemyGoalie
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char3.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		--set plrs shirt and pant color for football if plr has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames.Plr.Shirt.ShirtTemplate
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames.Plr.Pants.PantsTemplate
+			PlrChar:FindFirstChildOfClass("Shirt").Color3 = CurrentSceneFolder.RigCFrames.Plr.Shirt.Color3
+			PlrChar:FindFirstChildOfClass("Pants").Color3 = CurrentSceneFolder.RigCFrames.Plr.Pants.Color3
+		end
+		--Teleport player and characters to scene
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name.."(0)"):GetPivot()) 
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name.."(0)"):GetPivot()) 
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name.."(0)"):GetPivot()) 
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name.."(0)"):GetPivot()) 
+		--PlrChar.HumanoidRootPart.Anchored = false
+		--place and set CFrameValues
+		Char1.CurrentCFrame.Value = Char1:GetPivot()
+		Char2.CurrentCFrame.Value = Char2:GetPivot()
+		Char3.CurrentCFrame.Value = Char3:GetPivot()
+		--set Prop1(Ball)
+		Prop1 = CurrentSceneFolder.Props.Ball
+		Prop1.Parent = CurrentPropsF
+		--Schussanimation auf dem Spieler abspielen
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.FootballShot.AnimationId,false,true,Enum.AnimationPriority.Action4,nil,0.5)
+		--start animations
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Run.AnimationId,true,true,nil,nil,0.5)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Run.AnimationId,true,true,nil,nil,0.5)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Run.AnimationId,true,true,nil,nil,0.5)
+		task.wait(0.8)--wait so blackscreen is visible for exactly 1s
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		--PlrChar.HumanoidRootPart.Anchored = false
+		task.wait(0.2)--wait for anims to play
+		if SkipFlag == true then ResetToDefault() return end
+
+
+		------------------
+		--football scene-- (1.82s )
+		------------------
+		--fade screen
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		--set plr-anim
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.FootballShot.AnimationId,false,true,nil,nil,0.5)
+		--Ball tweenen(first part of the way)
+		TS:Create(Prop1,TweenInfo.new(0.8 ,Enum.EasingStyle.Circular,Enum.EasingDirection.Out,0,false),{CFrame = CurrentSceneFolder.RigCFrames:FindFirstChild(Prop1.Name.."1.32").CFrame,Size = CurrentSceneFolder.RigCFrames:FindFirstChild(Prop1.Name.."1.32").Size}):Play()
+		task.wait(0.8 )
+		if SkipFlag == true then ResetToDefault() return end
+		--tween the ball(second part of the way)
+		TS:Create(Prop1,TweenInfo.new(0.8 ,Enum.EasingStyle.Circular,Enum.EasingDirection.Out,0,false),{CFrame = CurrentSceneFolder.RigCFrames:FindFirstChild(Prop1.Name.."1.64").CFrame,Size = CurrentSceneFolder.RigCFrames:FindFirstChild(Prop1.Name.."1.64").Size}):Play()
+		--Spieler Tweenen(first part of the way)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(1.28 ,Enum.EasingStyle.Circular,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name.."(0.64)"):GetPivot()}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.28 ,Enum.EasingStyle.Circular,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name.."(0.64)"):GetPivot()}):Play()
+		TS:Create(Char3.CurrentCFrame,TweenInfo.new(1.28 ,Enum.EasingStyle.Circular,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name.."(0.64)"):GetPivot()}):Play()
+		task.spawn(
+			function()
+				Tweening = true
+				while Tweening == true do
+					Char1:PivotTo(Char1.CurrentCFrame.Value) 
+					Char2:PivotTo(Char2.CurrentCFrame.Value)
+					Char3:PivotTo(Char3.CurrentCFrame.Value)
+					task.wait()
+					if not Tweening then
+						break
+					end
+				end
+			end
+		)
+		--wait for first part of characters-moving to finish
+		task.wait(1.28)
+		if SkipFlag == true then ResetToDefault() return end
+		--start second part of characters-moving
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(1.4 ,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name.."(1.34)"):GetPivot()}):Play()
+		TS:Create(Char3.CurrentCFrame,TweenInfo.new(1.4 ,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name.."(1.34)"):GetPivot()}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.4 ,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name.."(1.34)"):GetPivot()}):Play()
+		task.wait(0.3)
+		if SkipFlag == true then ResetToDefault() return end
+		SMF.FadeAnyGui(BlackscreenChildren,0,0.5 ,false,false)
+		task.wait(0.3)
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+		Tweening = nil
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+
+		----------------
+		--reset things--
+		----------------
+		--reset shirt and pants to his own if plr has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = PlrShirtID
+			PlrChar:FindFirstChildOfClass("Shirt").Color3 = Color3.fromRGB(255, 255, 255)
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = PlrPantsID
+			PlrChar:FindFirstChildOfClass("Pants").Color3 = Color3.fromRGB(255, 255, 255)
+			--print("just resetted to plrs own clothes since he has classic ones")
+		end
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+		Char1:Destroy()
+		Char2:Destroy()
+		Char3:Destroy()
+		Char4:Destroy()
+		Char1 = nil
+		Char2 = nil
+		Char3 = nil
+		Char4 = nil
+		Prop1:Destroy()
+		Prop1 = nil
+
+		----------------------
+		--prepare runo scene--
+		----------------------
+		--set cutscene folder
+		CurrentSceneFolder = CDF.Memories.RunoGame
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.ClockTime = 18
+		game.Lighting.Ambient = Color3.new(1, 0.711437, 0.394461)
+		--set Prop1(RunoThings)
+		Prop1 = CurrentSceneFolder.Props.Runo
+		Prop1.Parent = CurrentPropsF
+		--set Chars
+		Char1 = game.ReplicatedStorage.Characters.Sis-->Sis
+		Char2 = game.ReplicatedStorage.Characters.Dad-->Dad
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		--set dad face, sis face and dad clothes
+		Char1.Head.face.ColorMap = CurrentSceneFolder.RigCFrames.Sis.Head.face.ColorMap
+		Char2.Head.face.ColorMap= CurrentSceneFolder.RigCFrames.Dad.Head.face.ColorMap
+		Char2.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames.Dad.Shirt.ShirtTemplate
+		Char2.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames.Dad.Pants.PantsTemplate
+		--Teleport player and characters to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot()) 
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot()) 
+		--set plrs size and sis-size
+		PlrChar:ScaleTo(0.77)
+		Char1:ScaleTo(0.93)
+		task.wait(1)--wait to apply scale
+		if SkipFlag == true then ResetToDefault() return end
+		--start animations
+		PlrAnimTrack  = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Core)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Cheer.AnimationId,true,true,Enum.AnimationPriority.Action4)
+		AnimTrack1  = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Core)
+		AnimTrack2  = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,true,Enum.AnimationPriority.Action3)
+		AnimTrack3  = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Core)
+		AnimTrack4  = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.HoldingCards.AnimationId,true,true,Enum.AnimationPriority.Action3)
+		task.wait(0.8)
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		--------------
+		--runo scene--(6s)
+		--------------
+		--fade screen
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(5)
+		if SkipFlag == true then ResetToDefault() return end
+		--fadeout
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+		Char1.Head.face.ColorMap = ""
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Char2.Parent = game.ReplicatedStorage.Characters
+		Char1 = nil
+		Char2 = nil
+		Prop1:Destroy()
+		Prop1 = nil
+		game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack4:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		AnimTrack4 = nil
+		PlrAnimTrack:Stop()
+		PlrAnimTrack2:Stop()
+		PlrAnimTrack = nil
+		PlrAnimTrack2 = nil
+
+
+
+		---------------------------
+		--preparing BSRO-Cutscene--
+		---------------------------
+		--set cutscene folder
+		CurrentSceneFolder = CDF.Memories.BSRO
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-1.5").CFrame
+		--place spacecenter in places
+		CDF.Places.SpaceCenter.Parent = CurrentPlacesF
+		--set lighting
+		game.Lighting.ClockTime = 8
+		game.Lighting.Ambient = Color3.new(0.615427, 0.825788, 1)
+		game.Lighting.Fog.Density = 0.2
+		--set Prop1(Doors)
+		Prop1 = CurrentSceneFolder.Props.RightDoor
+		Prop1.Parent = CurrentPropsF
+		--set Chars
+		Char1 = game.ReplicatedStorage.Characters.Dad-->Dad
+		Char1.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		--set dad face and clothes
+		Char1.Head.face.ColorMap = CurrentSceneFolder.RigCFrames.Dad0.Head.face.ColorMap
+		Char1.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames.Dad0.Shirt.ShirtTemplate
+		Char1.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames.Dad0.Pants.PantsTemplate
+		--Teleport character to scene and player close to
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame) 
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames.Dad0:GetPivot()) 
+		--start dads walk anim
+		AnimTrack1  = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Walk.AnimationId,true,true)
+		task.wait(2) if SkipFlag == true then ResetToDefault() return end
+		--place and set CurrentCFrames
+		Prop1.CurrentCFrame.Value = Prop1:GetPivot()
+		Char1.CurrentCFrame.Value = Char1:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--BSRO Cutscene--
+		-----------------
+		--fade screen
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		--start dadwalktween
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad1.5"):GetPivot()}):Play()
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char1:PivotTo(Char1.CurrentCFrame.Value) 
+				Prop1:PivotTo(Prop1.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		task.wait(1.5) if SkipFlag == true then ResetToDefault() return end
+		--start second tween part and tween cam
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad3-3.2"):GetPivot()}):Play()
+		TS:Create(PlrCam,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera3").CFrame}):Play()
+		task.wait(1.4) if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(1.1,Enum.EasingStyle.Back,Enum.EasingDirection.Out,1,true,0.1),{Value = CFrame.new(-6506.15771, 58.9754105, 272.223633, 0.939692676, 0, -0.342020065, 0, 1, 0, 0.342020065, 0, 0.939692676 )}):Play()
+		task.wait(0.1) if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad4.5"):GetPivot()}):Play()
+		task.wait(1.3) if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad5.5"):GetPivot()}):Play()
+		--fadeout
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+		Tweening = nil
+
+		----------------
+		--reset things--
+		----------------
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Char1 = nil
+		AnimTrack1:Stop()
+		AnimTrack1 = nil
+		Prop1:Destroy()
+		CurrentPlacesF.SpaceCenter:Destroy()
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+
+
+
+		------------------------------
+		--prepare paperplanes memory-- (1s)
+		------------------------------
+		--set cutscene folder
+		CurrentSceneFolder = CDF.Memories.PaperPlanes
+		--set cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera0.CFrame
+		--set lighting
+		game.Lighting.ClockTime = 16
+		game.Lighting.ClearMorningSky.Parent = game.Lighting.Fog
+		--set Props: Prop1(Tree) Prop2(Paperplane)
+		Prop1 = CurrentSceneFolder.Props.Tree
+		Prop2 = CurrentSceneFolder.Props.PaperPlane
+		Prop1.Parent = CurrentPropsF
+		Prop2.Parent = CurrentPropsF
+		--teleport Player to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		--Load Toolslash anim/throw anim
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.ToolSlash.AnimationId,false,false)
+		task.wait(0.8) if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.17) if SkipFlag == true then ResetToDefault() return end
+		PlrAnimTrack:Play()
+		task.wait(0.03) if SkipFlag == true then ResetToDefault() return end
+
+		----------------------
+		--paperplanes memory-- (6s)
+		----------------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		--Play "throw anim"
+		PlrAnimTrack:Play()
+		--tween cam and PaperPlane
+		TS:Create(PlrCam,TweenInfo.new(6,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6").CFrame}):Play()
+		TS:Create(Prop2,TweenInfo.new(6,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.RigCFrames:FindFirstChild("PaperPlane6").CFrame}):Play()
+		task.wait(5) if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+
+		----------------
+		--reset things--
+		----------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		Prop1.Parent = CurrentPlacesF.BackgroundstorySuburb:FindFirstChild("Trees")
+		Prop2:Destroy()
+		game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+
+
+
+		------------------------
+		--prepare school scene--
+		------------------------
+		task.wait(1)
+		--set cutscene folder
+		CurrentSceneFolder = CDF.Memories.School
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.ClockTime = 8
+		game.Lighting.Fog.Density = 0.3
+		--set Chars 
+		Char1 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Aidna)")
+		Char2 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Amadan)")
+		Char3 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Amrio)")
+		Char4 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Choao)")
+		Char5 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Cula)")
+		Char6 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Jeanne)")
+		Char7 = game.ReplicatedStorage.Characters:FindFirstChild("Classmate(Zoe)")
+		Char8 = game.ReplicatedStorage.Characters.Friend
+		Char9 = game.ReplicatedStorage.Characters.Teacher
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char3.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		Char5.Parent = CurrentRigsF
+		Char6.Parent = CurrentRigsF
+		Char7.Parent = CurrentRigsF
+		Char8.Parent = CurrentRigsF
+		Char9.Parent = CurrentRigsF
+		--Teleport Chars and plr
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char5.HumanoidRootPart.Anchored = true
+		Char6.HumanoidRootPart.Anchored = true
+		Char7.HumanoidRootPart.Anchored = true
+		Char8.HumanoidRootPart.Anchored = true
+		Char9.HumanoidRootPart.Anchored = true
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):GetPivot())
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):GetPivot())
+		Char5:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char5.Name):GetPivot())
+		Char6:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char6.Name):GetPivot())
+		Char7:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char7.Name):GetPivot())
+		Char8:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char8.Name):GetPivot())
+		Char9:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char9.Name):GetPivot())
+		--start sit-animations(and also cheer anim for Cula)
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack4 = SMF.LoadAnim(Char4,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack5 = SMF.LoadAnim(Char5,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Action)
+		AnimTrack6 = SMF.LoadAnim(Char5,game.ReplicatedStorage.Animations.Cheer.AnimationId,true,true,Enum.AnimationPriority.Action2)
+		AnimTrack7 = SMF.LoadAnim(Char6,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack8 = SMF.LoadAnim(Char7,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack9 = SMF.LoadAnim(Char8,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack10 = SMF.LoadAnim(Char9,game.ReplicatedStorage.Animations.Idle1.AnimationId,true,true,Enum.AnimationPriority.Action4)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+
+		----------------
+		--school scene-- (6s)
+		----------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		task.wait(6) if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+
+		-------------
+		--resetting--
+		-------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack4:Stop()
+		AnimTrack5:Stop()
+		AnimTrack6:Stop()
+		AnimTrack7:Stop()
+		AnimTrack8:Stop()
+		AnimTrack9:Stop()
+		AnimTrack10:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		AnimTrack4 = nil
+		AnimTrack5 = nil
+		AnimTrack6 = nil
+		AnimTrack7 = nil
+		AnimTrack8 = nil
+		AnimTrack9 = nil
+		AnimTrack10 = nil
+		Char1:Destroy()
+		Char2:Destroy()
+		Char3:Destroy()
+		Char4:Destroy()
+		Char5:Destroy()
+		Char6:Destroy()
+		Char7:Destroy()
+		Char8:Destroy()
+		Char9:Destroy()
+		Char1 = nil
+		Char2 = nil
+		Char3 = nil
+		Char4 = nil
+		Char5 = nil
+		Char6 = nil
+		Char7 = nil
+		Char8 = nil
+		Char9 = nil
+		--destroy cutscenefolder
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+
+		------------------------------
+		--preparing for gaming scene-- (2s)
+		------------------------------
+		--set cutscenefolder
+		CurrentSceneFolder = CDF.Memories.Gaming
+		--set cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.Fog.Density = 0.5
+		game.Lighting.Ambient = Color3.fromRGB(55, 71, 137)
+		game.Lighting.ClockTime = 18
+		--set prop
+		Prop1 = CurrentSceneFolder.Props.Screen
+		Prop1.Parent = CurrentPropsF
+		--set plr size
+		PlrChar:ScaleTo(0.8)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		--teleport plr char
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		--play sit anim
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		task.wait(0.8) if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+
+		----------------
+		--gaming scene--
+		----------------
+
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		task.wait(6) if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+
+		-------------
+		--resetting--
+		-------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		Prop1:Destroy()
+		Prop1 = nil
+		game.Lighting.ClearMorningSky.Parent = game.Lighting.Fog
+		--destroy cutscenefolder
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+
+
+		-------------------------
+		--prepare karate memory-- (1s)
+		-------------------------
+		--set cutscenefolder 
+		CurrentSceneFolder = CDF.Memories.Karate
+		--set cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.Ambient = Color3.fromRGB(255, 197, 173)
+		game.Lighting.ClockTime = 18
+		--set dojo in WS
+		CDF.Places.Dojo.Parent = CurrentPlacesF
+		--set chars
+		Char1 = game.ReplicatedStorage.Characters.Sensei
+		Char2 = game.ReplicatedStorage.Characters.Versus
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		--set plrs shirt and pant for karate if plr has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames.Plr.Shirt.ShirtTemplate
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames.Plr.Pants.PantsTemplate
+		end
+		--teleport chars
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames.Sensei:GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames.Versus:GetPivot())
+		--load anims
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.KarateRitual.AnimationId,false,false)
+		AnimTrack1 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.KarateRitual.AnimationId,false,false)
+		task.wait(0.8) if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--karate memory-- (6s)
+		-----------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		--play animations
+		PlrAnimTrack:Play()
+		AnimTrack1:Play()
+		task.wait(6) if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+
+		-------------
+		--resetting--
+		-------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		AnimTrack1:Stop()
+		AnimTrack1 = nil
+		CurrentPlacesF.Dojo:Destroy()
+		--set shirt and pant back if plr has classic clothes
+		if typeof(PlrShirtID) == "string" and typeof(PlrPantsID) == "string" then
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = PlrShirtID
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = PlrPantsID
+		end
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+		Char1:Destroy()
+		Char2:Destroy()
+		Char1 = nil
+		Char2 =nil
+
+
+		-----------------------------
+		--preparing Birthday memory--
+		-----------------------------
+		--set cutscenefolder
+		CurrentSceneFolder = CDF.Memories.Birthday
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera.CFrame
+		--set lighting
+		game.Lighting.Ambient = Color3.fromRGB(255, 252, 160)
+		game.Lighting.ClockTime = 9
+		--set Prop1
+		Prop1 = CurrentSceneFolder.Props.BirthdayProps
+		Prop1.Parent = CurrentPropsF
+		--set char1(dad)
+		Char1 = game.ReplicatedStorage.Characters.Dad
+		Char1.Parent = CurrentRigsF
+		--set dads clothing
+		Char1.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames.Dad.Shirt.ShirtTemplate
+		Char1.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames.Dad.Pants.PantsTemplate
+		--scale plr
+		PlrChar:ScaleTo(0.9)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		--teleport PlrChar and Dad
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames.Dad:GetPivot())
+		--play anims
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Action)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.HoldingCards.AnimationId,true,true,Enum.AnimationPriority.Action)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true,Enum.AnimationPriority.Action)
+		AnimTrack2 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.HoldingCards.AnimationId,true,true,Enum.AnimationPriority.Action)
+		task.wait(0.8) if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+		--print("Birthdayscene prepared")
+
+		------------------
+		--birthday scene-- (5s)
+		------------------
+		--fade blackscreen out
+		--print("SMF: ")
+		--print(SMF)
+		--print("Blackscreeen: ")
+		--print(Blackscreen)
+		--print("Blackscreenchildren: ")
+		--print(BlackscreenChildren)
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		--print("waited 1 sec.")
+		--print("gui faded")
+		--scene completely visible
+		task.wait(4) if SkipFlag == true then ResetToDefault() return end
+		--print("waited 4 sec.")
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		--print("birthdayscene played")
+
+		-------------
+		--resetting--
+		-------------
+		Char1.Parent = game.ReplicatedStorage.Characters
+		PlrAnimTrack:Stop()
+		PlrAnimTrack2:Stop()
+		PlrAnimTrack = nil
+		PlrAnimTrack2 = nil
+		Prop1:Destroy()
+		Prop1 = nil
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		CurrentSceneFolder:Destroy()
+		--print("birthdayscene resetted")
+
+
+
+		------------------------
+		--preparing bear scene--
+		------------------------
+		--set cutscenefolder
+		CurrentSceneFolder = CDF.Memories.BearAttack
+		--set cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames.Camera0.CFrame
+		--set lighting
+		game.Lighting.Ambient = Color3.fromRGB(140, 223, 219)
+		game.Lighting.ClockTime = 12
+		--prepare scene
+		CDF.Places.Mountains.Parent = CurrentPlacesF
+		--set Char1(Dad) and Char2(Bear)
+		Char1 = game.ReplicatedStorage.Characters.Dad
+		Char1.Parent = CurrentRigsF
+		Char2 = game.ReplicatedStorage.Characters.Bear
+		Char2.Parent = CurrentRigsF
+		--teleport Char and Dad
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0").HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Dad0"):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Bear0"):GetPivot())
+		--set backpack
+		RFs.GiveGear:InvokeServer({["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.Backpack,["Parent"] = Char1 ,["Clone"]=false}})
+		--prepare dialogue
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		Char2.HumanoidRootPart.Anchored = true
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+		--play anims
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,true)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Walk.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.BearWalking.AnimationId,true,true)
+		--set currentCFrames
+		PlrCCV.Value = PlrChar:GetPivot()
+		Char1.CurrentCFrame.Value = Char1:GetPivot()
+		Char2.CurrentCFrame.Value = Char2:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+		--print("Bear scene preparing done")
+
+		--------------
+		--bear scene--
+		--------------
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)-->start fading out
+		--start tweening cam
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames.Camera1.CFrame}):Play()
+		--plr and dad start walking
+		TS:Create(PlrCCV,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr4").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad4"):GetPivot()}):Play()
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear4-6.5"):GetPivot()}):Play()
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char1:PivotTo(Char1.CurrentCFrame.Value) 
+				Char2:PivotTo(Char2.CurrentCFrame.Value)
+				PlrChar:PivotTo(PlrCCV.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCam,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames.Camera4.CFrame}):Play()
+		task.wait(1) if SkipFlag == true then ResetToDefault() return end
+		task.wait(2) if SkipFlag == true then ResetToDefault() return end
+		AnimTrack2:Stop()
+		PlrAnimTrack:Stop()
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr5-5.5").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad5"):GetPivot()}):Play()
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear8"):GetPivot()}):Play()
+		task.wait(0.5)--4.5
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"A bear!",0.5)
+		task.wait(0.5)--5
+		if SkipFlag == true then ResetToDefault() return end
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera5-5.5").CFrame
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad5.5-6.5"):GetPivot()}):Play()
+		task.wait(0.5)--5.5
+		if SkipFlag == true then ResetToDefault() return end
+		--stop dad walk anim
+		AnimTrack1:Stop()
+		--shocked face on dad?
+		Char1.Head.face.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad5.5-6.5").Head.face.ColorMap
+		task.wait(1)--6.5
+		if SkipFlag == true then ResetToDefault() return end
+		AnimTrack2:Play()
+		--dad has normal face again
+		Char1.Head.face.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad9").Head.face.ColorMap
+		AnimTrack1:Play()
+		PlrAnimTrack:Play()
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6.5").CFrame
+		Dialog.NpcName.TextLabel.Text = "Dad"
+		Dialog.NpcName.ImageLabel.Image = ""
+		TypeText(Dialog.NpcText.TextLabel,"Don’t panic. Move slowly… no sudden moves.",0.5)
+		TS:Create(PlrCCV,TweenInfo.new(2.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr9").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(2.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad9"):GetPivot()}):Play()
+		TS:Create(PlrCam,TweenInfo.new(2.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames.Camera9.CFrame}):Play()
+		task.wait(1.5)--8
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear9"):GetPivot()}):Play()
+		task.wait(1)--9
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr16-21").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad16-21"):GetPivot()}):Play()
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear11"):GetPivot()}):Play()
+		TS:Create(PlrCam,TweenInfo.new(7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames.Camera16.CFrame}):Play()
+		task.wait(2)--11
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(1.25,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear12.25"):GetPivot()}):Play()
+		task.wait(1.25)--12.25
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(3.75,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Bear16"):GetPivot()}):Play()
+		task.wait(3.5)--15.75
+		if SkipFlag == true then ResetToDefault() return end
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames.Plr21.HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames.Dad21:GetPivot())
+		task.wait(0.25)--16
+		if SkipFlag == true then ResetToDefault() return end
+		AnimTrack1:Stop()
+		PlrAnimTrack:Stop()
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera16-21").CFrame
+		Dialog.NpcName.TextLabel.Text = "You"
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		TypeText(Dialog.NpcText.TextLabel,"That was way too close.",1)
+		task.wait(3)--19
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.NpcName.TextLabel.Text = "Dad"
+		Dialog.NpcName.ImageLabel.Image = ""
+		TypeText(Dialog.NpcText.TextLabel,"Yes.. We were lucky...",1)
+		task.wait(2)--21
+		if SkipFlag == true then ResetToDefault() return end
+		AnimTrack1:Play()
+		PlrAnimTrack:Play()
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames.Camera22.CFrame}):Play()
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr22").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad22"):GetPivot()}):Play()
+		task.wait(1)--22
+		if SkipFlag == true then ResetToDefault() return end
+		TypeText(Dialog.NpcText.TextLabel,"Remember, control beats panic. Always.",1)
+		TS:Create(PlrCCV,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr25").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad25"):GetPivot()}):Play()
+		task.wait(2)--24
+		if SkipFlag == true then ResetToDefault() return end
+		task.wait(1)--25
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr25").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad25"):GetPivot()}):Play()
+		task.wait(1.5)--26.5
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(2.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr29").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(2.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad29"):GetPivot()}):Play()
+		task.wait(0.5)--27
+		if SkipFlag == true then ResetToDefault() return end
+		--TypeText(Dialog.NpcText.TextLabel,"Concentration is everything.",3)
+		Dialog.Enabled = false
+		task.wait(2)--29
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad31"):GetPivot()}):Play()
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr30").HumanoidRootPart.CFrame}):Play()
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,4,false,false)
+		task.wait(1)--30
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr31").HumanoidRootPart.CFrame}):Play()
+		task.wait(1)--31
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr33").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad33"):GetPivot()}):Play()
+		task.wait(2)--33
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Char2:Destroy()
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		CurrentSceneFolder:Destroy()
+		CurrentSceneFolder = nil
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1})
+		--remove place
+		CurrentPlacesF.Mountains:Destroy()
+
+		--------------------------------
+		--preparing conversation scene--
+		--------------------------------
+		--set scenefolder
+		CurrentSceneFolder = CDF.Memories.Conversation
+		--set cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-3").CFrame
+		--set lighting
+		game.Lighting.Ambient = Color3.fromRGB(217, 255, 235)
+		game.Lighting.ClockTime = 11
+		--set props
+		Prop1 = CurrentSceneFolder.Props.InsideDoor
+		Prop2 = CurrentSceneFolder.Props.DadsRoom_Props
+		Prop3 = CurrentSceneFolder.Props.Chair
+		Prop1.Parent = CurrentPropsF
+		Prop2.Parent = CurrentPropsF
+		Prop3.Parent = CurrentPropsF
+		--set Char1(Dad)
+		Char1 = game.ReplicatedStorage.Characters.Dad
+		Char1.Parent = CurrentRigsF
+		--scale plr
+		PlrChar:ScaleTo(0.93)
+		task.wait(1)--wait to apply scale
+		if SkipFlag == true then ResetToDefault() return end
+		--teleport Char and Dad
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Dad0-3/6-27"):GetPivot())
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-3.5").HumanoidRootPart.CFrame)
+		--set up animations
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false)
+		task.wait(2)--wait to load all roomprops
+		if SkipFlag == true then ResetToDefault() return end
+		--set up Dialog
+		Dialog.NpcName.TextLabel.Text = "Dad"
+		Dialog.NpcName.ImageLabel.Image = ""
+		--set currentCFrames
+		PlrCCV.Value = PlrChar.HumanoidRootPart.CFrame
+		Char1.CurrentCFrame.Value = Char1:GetPivot()
+		Prop1.CurrentCFrame.Value = Prop1:GetPivot()
+		Prop3.CurrentCFrame.Value = Prop3:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2) if SkipFlag == true then ResetToDefault() return end
+
+		----------------------
+		--conversation scene--
+		----------------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.5,false,false)
+		task.wait(0.5)--scene completely visible/0.5
+		if SkipFlag == true then ResetToDefault() return end
+		task.wait(2.5)--3
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char1:PivotTo(Char1.CurrentCFrame.Value) 
+				PlrChar:PivotTo(PlrCCV.Value)
+				Prop1:PivotTo(Prop1.CurrentCFrame.Value)
+				Prop3:PivotTo(Prop3.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		--start typing
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"What are you doing in my room? I told you to stay out!",1)
+		TS:Create(PlrCam,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6-15").CFrame}):Play()
+		task.wait(0.5)--3.5
+		if SkipFlag == true then ResetToDefault() return end
+		PlrAnimTrack:Play()
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr4.5").HumanoidRootPart.CFrame}):Play()
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad4-5"):GetPivot()}):Play()
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Sine,Enum.EasingDirection.Out),{Value = CFrame.new(-2962.03467, 75.6984177, -665.699951, 0, -0.857168198, 0.515038967, 1, 0, 0, 0, 0.515039086, 0.857168496 )}):Play()
+		TS:Create(Prop3.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CFrame.new(-2978.30713, 73.4668655, -662.910461, 0, -0.970295727, 0.241921902, 0, 0.241921902, 0.970295727, -1, 0, 0 )}):Play()
+		task.wait(1)--4.5
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCCV,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr6-27").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.5)--5
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Dad0-3/6-27"):GetPivot()}):Play()
+		TS:Create(Prop3.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CFrame.new(-2978.30713, 73.4668655, -662.23645, -1, 0, 0, 0, 0.24191983, 0.970295966, 0, 0.970297873, -0.241913855 )}):Play()
+		task.wait(1)--6
+		if SkipFlag == true then ResetToDefault() return end
+		PlrAnimTrack:Stop()
+		Dialog.NpcName.TextLabel.Text = "You"
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		TypeText(Dialog.NpcText.TextLabel,"Wait… what’s that?",1)
+		task.wait(3)--9
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.NpcName.TextLabel.Text = "Dad"
+		Dialog.NpcName.ImageLabel.Image = ""
+		TypeText(Dialog.NpcText.TextLabel,"...",2)
+		task.wait(2)--11
+		if SkipFlag == true then ResetToDefault() return end
+		TypeText(Dialog.NpcText.TextLabel,"Moms research...",1.5)
+		task.wait(3)--14
+		if SkipFlag == true then ResetToDefault() return end
+		TypeText(Dialog.NpcText.TextLabel,"I found an old USB with her files…",3)
+		task.wait(1)--15
+		if SkipFlag == true then ResetToDefault() return end
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera15-17").CFrame
+		task.wait(2)--17
+		if SkipFlag == true then ResetToDefault() return end
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera17-23").CFrame
+		task.wait(2)--19
+		if SkipFlag == true then ResetToDefault() return end
+		TypeText(Dialog.NpcText.TextLabel,"But most of it is unreadable, maybe it got damaged?",3)
+		task.wait(4)--23
+		if SkipFlag == true then ResetToDefault() return end
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera24").CFrame}):Play()
+		task.wait(1)--24
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.NpcName.TextLabel.Text = "You"
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		TypeText(Dialog.NpcText.TextLabel,"*thinking*",1)
+		TS:Create(PlrCam,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera27").CFrame}):Play()
+		task.wait(1.5)--25.5
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1.5,false,false)
+		task.wait(1.5)--27
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		--reset lighting
+		game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Prop1:Destroy()
+		Prop2:Destroy()
+		Prop3:Destroy()
+		Prop1 = nil
+		Prop2 = nil
+		Prop3 = nil
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		AnimTrack1:Stop()
+		AnimTrack1 = nil
+		Dialog.Enabled = false
+		CurrentSceneFolder:Destroy()
+
+
+
+		------------------------------
+		--prepare night action scene--
+		------------------------------
+		TypeText(Blackscreen.TextLabel,"At night...",1)
+		--set folder
+		CurrentSceneFolder = CDF.Memories.NightAction
+		--set cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-2").CFrame
+		--set lighting(same as for gaming)
+		--game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		game.Lighting.Fog.Density = 0.5
+		game.Lighting.Ambient = Color3.fromRGB(55, 71, 137)
+		game.Lighting.ClockTime = 18
+		--set Prop(USB)
+		Prop1 = CurrentSceneFolder.Props.USB
+		Prop1.Parent = CurrentPropsF
+		Prop2 = CurrentSceneFolder.Props.Screen
+		Prop2.Parent = CurrentPropsF
+		--teleport plr
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-2").HumanoidRootPart.CFrame)
+		--set up animations
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,true)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false)
+		PlrAnimTrack3 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,false)
+		task.wait(0.8)
+		if SkipFlag == true then ResetToDefault() return end
+		--set up Dialog
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		--set plrs CurrentCFrame
+		PlrCCV.Value = PlrChar.HumanoidRootPart.CFrame
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		----------------------
+		--night action scene--
+		----------------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,0.75,false,false)
+		task.wait(1.5)--1.5
+		if SkipFlag == true then ResetToDefault() return end
+		PlrAnimTrack:Stop()
+		PlrAnimTrack2:Play()
+		task.wait(0.5)--2
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				PlrChar:PivotTo(PlrCCV.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr3-20").HumanoidRootPart.CFrame}):Play()
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera3-16").CFrame}):Play()
+		task.wait(1)--3
+		if SkipFlag == true then ResetToDefault() return end
+		PlrAnimTrack2:Stop()
+		PlrAnimTrack3:Play()
+		task.wait(1)--4
+		if SkipFlag == true then ResetToDefault() return end
+		--reset blackscreen text
+		Blackscreen.TextLabel.Text = ""
+		--data screen on PC?
+		task.wait(2)--6
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"Just as I thought, the USB stick isn't broken, only encrypted.",3)
+		task.wait(1)--7
+		if SkipFlag == true then ResetToDefault() return end
+		--start video
+		Prop2.ScreenPart.MomsDoc.Transparency = 1
+		Prop2.ScreenPart.SurfaceGui.Countdown:Play()
+		Prop2.ScreenPart.SurfaceGui.Countdown.Visible = true
+		task.wait(4)--11
+		if SkipFlag == true then ResetToDefault() return end
+		TypeText(Dialog.NpcText.TextLabel,"Alright… let’s see what you’re hiding…",2)
+		--stretching hands?
+		task.wait(5)--16
+		if SkipFlag == true then ResetToDefault() return end
+		--Moms Doc is displayed again
+		Prop2.ScreenPart.SurfaceGui.Countdown:Pause()
+		Prop2.ScreenPart.SurfaceGui.Countdown.Visible = false
+		Prop2.ScreenPart.MomsDoc.Transparency = 0
+		TypeText(Dialog.NpcText.TextLabel,"What is this??? Mysterious....",1.5)
+		TS:Create(PlrCam,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera20").CFrame}):Play()
+		task.wait(2)--18
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		task.wait(2)--20
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop2:Destroy()
+		Prop1 = nil
+		Prop2 =nil
+		PlrAnimTrack:Stop()
+		PlrAnimTrack2:Stop()
+		PlrAnimTrack3:Stop()
+		PlrAnimTrack = nil
+		PlrAnimTrack2 = nil
+		PlrAnimTrack3 = nil
+		Dialog.Enabled = false
+		CurrentSceneFolder:Destroy()
+
+		------------------------
+		--preparing kidnapping--
+		------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.Memories.Kidnapping
+		--set first cam
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-1.3").CFrame
+		--set lighting
+		game.Lighting.ClockTime = 20
+		game.Lighting.Fog.Density = 0.5
+		--set Prop1(kidnap Car)  --set Prop2(PoliceCar)
+		Prop1 = CurrentSceneFolder.Props.KidnapCar
+		Prop2 = CurrentSceneFolder.Props.PoliceCar
+		Prop3 = CurrentSceneFolder.Props.Lamp	
+		Prop1.Parent = CurrentPropsF
+		Prop3.Parent = CurrentPropsF
+		--set characters
+		Char1 = game.ReplicatedStorage.Characters.Dad
+		Char2 = game.ReplicatedStorage.Characters.Sis
+		Char3 = game.ReplicatedStorage.Characters.PoliceOfficer
+		Char4 = game.ReplicatedStorage.Characters.Kidnapper1
+		Char5 = game.ReplicatedStorage.Characters.Kidnapper2
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char5.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		Char5.Parent = CurrentRigsF
+		--set sis clothing
+		Char2.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Pants.PantsTemplate
+		Char2.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Shirt.ShirtTemplate
+		--teleport characters
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0").HumanoidRootPart.CFrame)
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Dad"):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25"):GetPivot())
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Kidnapper1"):GetPivot())
+		Char5:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Kidnapper2"):GetPivot())
+		--weld dad and kidnappers to car seats
+		Char1.HumanoidRootPart.CarConnector.Part1 = Prop1.PrimaryPart
+		Char4.HumanoidRootPart.CarConnector.Part1 = Prop1.PrimaryPart
+		Char5.HumanoidRootPart.CarConnector.Part1 = Prop1.PrimaryPart
+		--set sis' clothes and face
+		Char2.Pants.PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Pants.PantsTemplate
+		Char2.Shirt.ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Shirt.ShirtTemplate
+		Char2.Head.B.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Head.B.ColorMap
+		Char2.Head.E.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Head.E.ColorMap
+		Char2.Head.M.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis21-25").Head.M.ColorMap
+		task.wait(0.2)--apply weld
+		if SkipFlag == true then ResetToDefault() return end
+		--unanchor welded guys
+		Char1.HumanoidRootPart.Anchored = false
+		Char4.HumanoidRootPart.Anchored = false
+		Char5.HumanoidRootPart.Anchored = false
+		--set up currentcframes
+		PlrCCV.Value = PlrChar:GetPivot()
+		Prop1.CurrentCFrame.Value = Prop1:GetPivot()
+		--set up animations
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,true)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Run.AnimationId,true,false)
+		PlrAnimTrack3 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.HoldingPhone.AnimationId,false,false,Enum.AnimationPriority.Action4)
+		PlrAnimTrack4 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Idle1.AnimationId,true,false)
+		PlrAnimTrack5 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.FastHands.AnimationId,true,false,Enum.AnimationPriority.Action4)
+		PlrAnimTrack6 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Point.AnimationId,false,false)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.HoldingPhone.AnimationId,false,false,Enum.AnimationPriority.Action4)
+		AnimTrack3 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Idle1.AnimationId,true,false)
+		AnimTrack4 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.HoldingCards.AnimationId,true,false,Enum.AnimationPriority.Action4)
+		AnimTrack5 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Point.AnimationId,false,false)
+		AnimTrack6 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Bored.AnimationId,true,false)
+		AnimTrack7 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Dizzy.AnimationId,true,false)
+		AnimTrack8 = SMF.LoadAnim(Char4,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack9 = SMF.LoadAnim(Char5,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		--set up Dialog
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		--------------
+		--kidnapping--
+		--------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				PlrChar:PivotTo(PlrCCV.Value)
+				Prop1:PivotTo(Prop1.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		--player starts walking(1s)
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr1-3").HumanoidRootPart.CFrame}):Play()
+		--car starts driving
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.PropCFrames:FindFirstChild("KidnapCar1.5"):GetPivot()}):Play()
+		task.wait(1)--1
+		if SkipFlag == true then ResetToDefault() return end
+		--player stops walking
+		PlrAnimTrack:Stop()
+		task.wait(0.3)--1.3
+		if SkipFlag == true then ResetToDefault() return end
+		--cam starts moving to dad quickly
+		TS:Create(PlrCam,TweenInfo.new(0.3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera1.6-2.1").CFrame}):Play()
+		task.wait(0.2)--1.5
+		if SkipFlag == true then ResetToDefault() return end
+		--cartween2 starts
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(0.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.PropCFrames:FindFirstChild("KidnapCar2.3"):GetPivot()}):Play()
+		task.wait(0.6)--2.1
+		if SkipFlag == true then ResetToDefault() return end
+		--player starts screaming, cam on plrs face
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera2.1-3").CFrame
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"Dad…?!!!",0.6)
+		task.wait(0.2)--2.3
+		if SkipFlag == true then ResetToDefault() return end
+		--cartween3 starts
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(11.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.PropCFrames:FindFirstChild("KidnapCar14"):GetPivot()}):Play()
+		task.wait(0.7)--3
+		if SkipFlag == true then ResetToDefault() return end
+		--camera starts following
+		TS:Create(PlrCam,TweenInfo.new(11,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera14").CFrame}):Play()
+		--player starts running(11s)
+		PlrAnimTrack2:Play()
+		TS:Create(PlrCCV,TweenInfo.new(11,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr14").HumanoidRootPart.CFrame}):Play()
+		task.wait(11)--14
+		if SkipFlag == true then ResetToDefault() return end
+		--player stops running
+		PlrAnimTrack2:Stop()
+		--player starts screaming again(1s)
+		TypeText(Dialog.NpcText.TextLabel,"NOO!!",0.6)
+		--cartween4 starts(0.36s)
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(0.36,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.PropCFrames:FindFirstChild("KidnapCar14.36"):GetPivot()}):Play()
+		task.wait(0.36)
+		if SkipFlag == true then ResetToDefault() return end
+		--cartween5 starts(2.1s)
+		TS:Create(Prop1.CurrentCFrame,TweenInfo.new(2.1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.PropCFrames:FindFirstChild("KidnapCar16.47"):GetPivot()}):Play()
+		task.wait(1)--15
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam on plrs face
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera15").CFrame
+		task.wait(1)--16
+		if SkipFlag == true then ResetToDefault() return end
+		--disable dialog
+		Dialog.Enabled = false
+		--give plr and sis phone
+		RFs.GiveGear:InvokeServer({
+			["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.PlrPhone,["Parent"] = PlrChar ,["Clone"]=false},
+			["Gear2"] = {["Gear"] = game.ReplicatedStorage.Accessories.SisPhone,["Parent"] = Char2 ,["Clone"]=false}
+		})
+		task.wait(1)--17
+		if SkipFlag == true then ResetToDefault() return end
+		--start playing phoning anim for plr
+		PlrAnimTrack3:Play()
+		--set cam behind plr
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera17-21").CFrame
+		--enable light 
+		Prop3.SpotLight.Enabled = true
+		--start sis phoning anim
+		AnimTrack2:Play()
+		task.wait(3)--20
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = true
+		--start typing(1s)
+		TypeText(Dialog.NpcText.TextLabel,"Dad got kidnapped!",1)
+		task.wait(1)--21
+		if SkipFlag == true then ResetToDefault() return end
+		--cam on sis
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera21-25").CFrame
+		task.wait(1)--22
+		if SkipFlag == true then ResetToDefault() return end
+		--set dialog infos
+		Dialog.NpcName.ImageLabel.Image = ""
+		Dialog.NpcName.TextLabel.Text = "Sister"
+		--start typing(1s)
+		TypeText(Dialog.NpcText.TextLabel,"What?!!",1)
+		task.wait(1)--23
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		task.wait(2)--25
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+		--type blackscreen text
+		TypeText(Blackscreen.TextLabel,"Later on...",1)
+		-- stop plr phoning anim and sis phoning anim
+		PlrAnimTrack3:Stop()
+		AnimTrack2:Stop()
+		--remove phones
+		--print(Gear1)
+		--print(Gear2)
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1,[2]=Gear2})
+		--set sis' face
+		Char2.Head.B.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis25-32").Head.B.ColorMap
+		Char2.Head.E.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis25-32").Head.E.ColorMap
+		Char2.Head.M.ColorMap = CurrentSceneFolder.RigCFrames:FindFirstChild("Sis25-32").Head.M.ColorMap
+		--disable dialog
+		Dialog.Enabled = false
+		--disable light again
+		Prop3.SpotLight.Enabled = false
+		--set cam on discuss scene
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera25-32").CFrame
+		--set police car in currentprops
+		Prop2.Parent = CurrentPropsF
+		--set police officer in currentrigs
+		Char3.Parent = CurrentRigsF
+		--teleport characters
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr25-32").HumanoidRootPart.CFrame)
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Sis25-32"):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("PoliceOfficer"):GetPivot())
+		--destroy KidnapperCar,Kidnappers and dad
+		Prop1:Destroy()
+		Prop3:Destroy()
+		Prop1 = nil
+		Prop3 = nil
+		Char1:Destroy()
+		Char4:Destroy()
+		Char5:Destroy()
+		Char1 = nil
+		Char4 = nil
+		Char5 = nil
+		task.wait(1)--26
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen out(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		--start police officers bored anim
+		AnimTrack6:Play()
+		--start plrs idle anim
+		PlrAnimTrack4:Play()
+		--start sisters idle anim
+		AnimTrack3:Play()
+		task.wait(1)--27
+		if SkipFlag == true then ResetToDefault() return end
+		--stop plr idle, play fasthands anim
+		PlrAnimTrack4:Stop()
+		PlrAnimTrack5:Play()
+		task.wait(1)--28
+		if SkipFlag == true then ResetToDefault() return end
+		--start to tween out music
+		TS:Create(CurrentSoundTrack,TweenInfo.new(4,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Volume = 0}):Play()
+		--reset blackscreen text
+		Blackscreen.TextLabel.Text = ""
+		--play sister holding anim
+		AnimTrack4:Play()
+		task.wait(1)--29
+		if SkipFlag == true then ResetToDefault() return end
+		--stop the holding anim,play sisters point anim, 
+		AnimTrack4:Stop()
+		AnimTrack5:Play()
+		--stop the bored anim,play police officer dizzy anim
+		AnimTrack6:Stop()
+		AnimTrack7:Play()
+		task.wait(1)--30
+		if SkipFlag == true then ResetToDefault() return end
+		--stop the fasthands anim, play players point anim
+		PlrAnimTrack5:Stop()
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		task.wait(2)--32
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		AnimTrack7:Stop()
+		AnimTrack1=nil
+		AnimTrack2=nil
+		AnimTrack3=nil
+		AnimTrack4=nil
+		AnimTrack5=nil
+		AnimTrack6=nil
+		AnimTrack7=nil
+		AnimTrack8=nil
+		AnimTrack9=nil
+		PlrAnimTrack1=nil
+		PlrAnimTrack2=nil
+		PlrAnimTrack3=nil
+		PlrAnimTrack4=nil
+		PlrAnimTrack5=nil
+		PlrAnimTrack6=nil
+		Char2:Destroy()-->Sis is not needed anymore
+		Char3:Destroy()-->Police officer is not needed anymore
+		Char2 = nil
+		Char3 = nil
+		Prop2:Destroy()
+		Prop2=nil
+		CDF.Memories:Destroy()
+		CurrentPlacesF.BackgroundstorySuburb:Destroy()-->Suburb is not needed anymore(all memories played)
+		CurrentSoundTrack:Stop()-->Memories over
+
+		end
+
+		------------------------------
+		--Entrance scene preparation-- 
+		------------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Admission.Entrance_Scene
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0"):GetPivot()
+		--set lighting
+		game.Lighting.ClockTime = 8
+		game.Lighting.Fog.Density = 0.3
+		--set soundtrack
+		CurrentSoundTrack = game.SoundService.CutsceneSFX.Soundtracks.Bringer_Of_Destruction
+		--scale plr to 1
+		PlrChar:ScaleTo(1)
+		task.wait(2)--Apply scale
+		if SkipFlag == true then ResetToDefault() return end
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-5.5").HumanoidRootPart.CFrame)
+		--set up plrs Currentcframe
+		PlrCCV.Value = PlrChar:GetPivot()
+		--set up walk animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false)
+		--set up Dialog
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		--play timewarp
+		TimeWarp:Play()
+		task.wait(2)--to load cam switch
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		------------------
+		--entrance scene--
+		------------------
+		--start soundtrack
+		CurrentSoundTrack:Play()
+		--fade blackscreen out(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		--move cam(6.5s)
+		TS:Create(PlrCam,TweenInfo.new(6.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6.5").CFrame}):Play()
+		task.wait(1.5)--1.5
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = true
+		--start typing aura text(1.5s)
+		TypeText(Dialog.NpcText.TextLabel,"If the police can’t find him… I will.",1.5)
+		task.wait(3.5)--5
+		if SkipFlag == true then ResetToDefault() return end
+		--typing(1.5s)
+		TypeText(Dialog.NpcText.TextLabel,"I don’t care what it takes, i'm gonna become a secret agent and find dad!",1.5)
+		task.wait(1.5)--6.5
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam on plrs face
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6.5-7.5").CFrame
+		task.wait(1)--7.5
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = false
+		--set cam behind plr
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera7.5").CFrame
+		--Player starting to move(3s)
+		PlrAnimTrack:Play()
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				PlrChar:PivotTo(PlrCCV.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		TS:Create(PlrCCV,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr10.5").HumanoidRootPart.CFrame}):Play()
+		local AutoGlassDoor = game.Workspace.AutomaticDoors:FindFirstChild("AutomaticGlassDoor1")
+		task.wait(1.3)--8.8
+		--open and close doors tween
+		for _, RightDoorPart in AutoGlassDoor.DoorRight:GetChildren() do
+			TS:Create(RightDoorPart,TweenInfo.new(AutoGlassDoor:GetAttribute("SlideTime")+1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,true,0.5),{Position = RightDoorPart.Position-RightDoorPart.CFrame.RightVector*AutoGlassDoor:GetAttribute("SlideDistance")}):Play()
+		end
+		for _, LeftDoorPart in AutoGlassDoor.DoorLeft:GetChildren() do
+			TS:Create(LeftDoorPart,TweenInfo.new(AutoGlassDoor:GetAttribute("SlideTime")+1.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,true,0.5),{Position = LeftDoorPart.Position+LeftDoorPart.CFrame.RightVector*AutoGlassDoor:GetAttribute("SlideDistance")}):Play()
+		end
+		task.wait(1)--9.8
+		if SkipFlag == true then ResetToDefault() return end
+		task.wait(0.7)--10.5
+		if SkipFlag == true then ResetToDefault() return end
+		--Player moving in building(3.5s)
+		TS:Create(PlrCCV,TweenInfo.new(3.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr13").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.5)--11
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		task.wait(2)--13
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--	
+		-------------
+		AutoGlassDoor = nil
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		CurrentSceneFolder:Destroy()
+
+		-----------------------------
+		--meeting scene preparation--
+		-----------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Admission.Meeting_Scene
+		--teleport plr to scene
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false)
+		task.wait(0.5)-->Till plr teleported
+		if SkipFlag == true then ResetToDefault() return end
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("0-2.5/17.5-22.5").CFrame
+		--set characters
+		Char1 = game.ReplicatedStorage.Characters.BossV2
+		Char2 = game.ReplicatedStorage.Characters.Agentin1
+		Char3 = game.ReplicatedStorage.Characters.Agentin2
+		Char4 = game.ReplicatedStorage.Characters.Agentin3
+		Char5 = game.ReplicatedStorage.Characters.Agentin4
+		Char6 = game.ReplicatedStorage.Characters.Agentin5
+		Char7 = game.ReplicatedStorage.Characters.Agentin6
+		Char8 = game.ReplicatedStorage.Characters.Agentin7
+		Char9 = game.ReplicatedStorage.Characters.Agent1
+		Char10 = game.ReplicatedStorage.Characters.Agent2
+		Char11 = game.ReplicatedStorage.Characters.Agent3
+		Char12 = game.ReplicatedStorage.Characters.Agent4	
+		Char13 = game.ReplicatedStorage.Characters.Agent5
+		Char14 = game.ReplicatedStorage.Characters.Agent6
+		Char15 = game.ReplicatedStorage.Characters.Agent7
+		Char16 = game.ReplicatedStorage.Characters.Agent8
+		Char17 = game.ReplicatedStorage.Characters.AgentGuesty
+		Char18 = game.ReplicatedStorage.Characters.AgentRin
+		Char19 = game.ReplicatedStorage.Characters.AgentBacon
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char5.HumanoidRootPart.Anchored = true
+		Char6.HumanoidRootPart.Anchored = true
+		Char7.HumanoidRootPart.Anchored = true
+		Char8.HumanoidRootPart.Anchored = true
+		Char9.HumanoidRootPart.Anchored = true
+		Char10.HumanoidRootPart.Anchored = true
+		Char11.HumanoidRootPart.Anchored = true
+		Char12.HumanoidRootPart.Anchored = true
+		Char13.HumanoidRootPart.Anchored = true
+		Char14.HumanoidRootPart.Anchored = true
+		Char15.HumanoidRootPart.Anchored = true
+		Char16.HumanoidRootPart.Anchored = true
+		Char17.HumanoidRootPart.Anchored = true
+		Char18.HumanoidRootPart.Anchored = true
+		Char19.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char3.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		Char5.Parent = CurrentRigsF
+		Char6.Parent = CurrentRigsF
+		Char7.Parent = CurrentRigsF
+		Char8.Parent = CurrentRigsF
+		Char9.Parent = CurrentRigsF
+		Char10.Parent = CurrentRigsF
+		Char11.Parent = CurrentRigsF
+		Char12.Parent = CurrentRigsF
+		Char13.Parent = CurrentRigsF
+		Char14.Parent = CurrentRigsF
+		Char15.Parent = CurrentRigsF
+		Char16.Parent = CurrentRigsF
+		Char17.Parent = CurrentRigsF
+		Char18.Parent = CurrentRigsF
+		Char19.Parent = CurrentRigsF
+		--teleport characters
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):GetPivot())
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):GetPivot())
+		Char5:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char5.Name):GetPivot())
+		Char6:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char6.Name):GetPivot())
+		Char7:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char7.Name):GetPivot())
+		Char8:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char8.Name):GetPivot())
+		Char9:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char9.Name):GetPivot())
+		Char10:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char10.Name):GetPivot())
+		Char11:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char11.Name):GetPivot())
+		Char12:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char12.Name):GetPivot())
+		Char13:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char13.Name):GetPivot())
+		Char14:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char14.Name):GetPivot())
+		Char15:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char15.Name):GetPivot())
+		Char16:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char16.Name):GetPivot())
+		Char17:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char17.Name):GetPivot())
+		Char18:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char18.Name):GetPivot())
+		Char19:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char18.Name):GetPivot())
+		--set up animations
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.AuraIdle.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack4 = SMF.LoadAnim(Char4,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack5 = SMF.LoadAnim(Char5,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack6 = SMF.LoadAnim(Char6,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack7 = SMF.LoadAnim(Char7,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack8 = SMF.LoadAnim(Char8,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack9 = SMF.LoadAnim(Char9,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack10 = SMF.LoadAnim(Char10,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack11 = SMF.LoadAnim(Char11,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack12 = SMF.LoadAnim(Char12,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack13 = SMF.LoadAnim(Char13,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack14 = SMF.LoadAnim(Char14,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack15 = SMF.LoadAnim(Char15,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack16 = SMF.LoadAnim(Char16,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack17 = SMF.LoadAnim(Char17,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack18 = SMF.LoadAnim(Char18,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack19 = SMF.LoadAnim(Char19,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		--set up character shirts and pants 
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char3:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char3:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char4:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char4:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char5:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char5.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char5:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char5.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char6:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char6.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char6:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char6.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char7:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char7.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char7:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char7.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char8:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char8.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char8:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char8.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char9:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char9.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char9:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char9.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char10:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char10.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char10:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char10.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char11:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char11.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char11:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char11.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char12:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char12.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char12:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char12.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char13:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char13.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char13:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char13.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char14:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char14.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char14:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char14.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char15:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char15.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char15:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char15.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char16:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char16.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char16:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char16.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char17:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char17.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char17:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char17.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char18:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char18.Name):FindFirstChildOfClass("Shirt").ShirtTemplate	
+		Char18:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char18.Name):FindFirstChildOfClass("Pants").PantsTemplate
+		Char19:FindFirstChildOfClass("Shirt").ShirtTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char19.Name):FindFirstChildOfClass("Shirt").ShirtTemplate
+		Char19:FindFirstChildOfClass("Pants").PantsTemplate = CurrentSceneFolder.RigCFrames:FindFirstChild(Char19.Name):FindFirstChildOfClass("Pants").PantsTemplate
+
+		--set up Dialog
+		Dialog.NpcName.ImageLabel.Image = ""
+		Dialog.NpcName.TextLabel.Text = "Boss"
+		Dialog.NpcText.TextLabel.Text = ""
+		task.wait(1)
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--meeting scene-- (27s)
+		-----------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(2.5)--2.5
+		if SkipFlag == true then ResetToDefault() return end
+		--cam starting to move
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("3.5-15/16-17.5").CFrame}):Play()
+		task.wait(1)--3.5
+		if SkipFlag == true then ResetToDefault() return end
+		Dialog.Enabled = true
+		--boss yapping(1s)
+		TypeText(Dialog.NpcText.TextLabel,"Welcome, recruits -and congratulations.",1)
+		task.wait(4.5)--8
+		if SkipFlag == true then ResetToDefault() return end
+		--boss yapping(1s)
+		TypeText(Dialog.NpcText.TextLabel,"You’ve been accepted into the Bloxian Secret Service selection program.",1)
+		task.wait(3)--11
+		if SkipFlag == true then ResetToDefault() return end
+		--boss yapping(1s)
+		TypeText(Dialog.NpcText.TextLabel,"Your next phase is intensive training. Duration: one year.",1)
+		task.wait(4)--15
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam on boss' face
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("15-16/22.5-25").CFrame
+		--boss yapping(0.5s)
+		TypeText(Dialog.NpcText.TextLabel,"Final phase: Test Day, the day where all your skills will be tested.",0.5)
+		task.wait(1)--16
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam on future agents
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("3.5-15/16-17.5").CFrame
+		task.wait(1.5)--17.5
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam behind boss
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("0-2.5/17.5-22.5").CFrame
+		--boss yapping(1s)
+		TypeText(Dialog.NpcText.TextLabel,"Fail… and you start over.”",1)
+		task.wait(5)--22.5
+		if SkipFlag == true then ResetToDefault() return end
+		--set cam on boss' face
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("15-16/22.5-25").CFrame
+		--boss yapping(1s)
+		TypeText(Dialog.NpcText.TextLabel,"Pass… and you become a secret agent.”",1)
+		task.wait(2.5)--25
+		if SkipFlag == true then ResetToDefault() return end
+		--boss yapping(1s)
+		--TypeText(Dialog.NpcText.TextLabel,"",1)
+		Dialog.Enabled = false
+		--start moving cam(3s)
+		TS:Create(PlrCam,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("28").CFrame}):Play()
+		--start slowering music so it reaches till the end
+		TS:Create(CurrentSoundTrack,TweenInfo.new(5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{PlaybackSpeed = 0.8 }):Play()
+		task.wait(1)--26
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,2,false,false)
+		task.wait(2)--28
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--Dialog.Enabled = false
+		--stop all animations
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack4:Stop()
+		AnimTrack5:Stop()
+		AnimTrack6:Stop()
+		AnimTrack7:Stop()
+		AnimTrack8:Stop()
+		AnimTrack9:Stop()
+		AnimTrack10:Stop()
+		AnimTrack11:Stop()
+		AnimTrack12:Stop()
+		AnimTrack13:Stop()
+		AnimTrack14:Stop()
+		AnimTrack15:Stop()
+		AnimTrack16:Stop()
+		AnimTrack17:Stop()
+		AnimTrack18:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		AnimTrack4 = nil
+		AnimTrack5 = nil
+		AnimTrack6 = nil
+		AnimTrack7 = nil
+		AnimTrack8 = nil
+		AnimTrack9 = nil
+		AnimTrack10 = nil
+		AnimTrack11 = nil
+		AnimTrack12 = nil
+		AnimTrack13 = nil
+		AnimTrack14 = nil
+		AnimTrack15 = nil
+		AnimTrack16 = nil
+		AnimTrack17 = nil
+		AnimTrack18 = nil
+		--place all characters back in rp(except for them who arent needed anymore)
+		CurrentSceneFolder:Destroy()
+		CDF.BSS_Admission:Destroy()
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Char2.Parent = game.ReplicatedStorage.Characters
+		Char3.Parent = game.ReplicatedStorage.Characters
+		Char4.Parent = game.ReplicatedStorage.Characters
+		Char5.Parent = game.ReplicatedStorage.Characters
+		Char6.Parent = game.ReplicatedStorage.Characters
+		Char7.Parent = game.ReplicatedStorage.Characters
+		Char8.Parent = game.ReplicatedStorage.Characters
+		Char9.Parent = game.ReplicatedStorage.Characters
+		Char10.Parent = game.ReplicatedStorage.Characters
+		Char11:Destroy()
+		Char12.Parent = game.ReplicatedStorage.Characters
+		Char13:Destroy()
+		Char14.Parent = game.ReplicatedStorage.Characters
+		Char15.Parent = game.ReplicatedStorage.Characters
+		Char16.Parent = game.ReplicatedStorage.Characters
+		Char17:Destroy()
+		Char18.Parent = game.ReplicatedStorage.Characters
+		Char19:Destroy()
+
+
+
+		----------------------------
+		--preparing defusing scene--
+		----------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Defusing
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-2").CFrame
+		--set prop1
+		Prop1 = CurrentSceneFolder.Props.DefuseProps
+		Prop1.Parent = CurrentPropsF
+		--define characters
+		Char1 = game.ReplicatedStorage.Characters.Agent7
+		Char2 = game.ReplicatedStorage.Characters.Agentin6
+		Char3 = game.ReplicatedStorage.Characters.Agentin7
+		--set plrs clothing
+		if PlrPantsID and PlrShirtID then
+			PlrChar:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+			PlrChar:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		end
+		--set clothing of the characters
+		Char1:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char1:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char3:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char3:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		--anchor and parent characters
+		Char1.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.HumanoidRootPart.Anchored = true
+		Char2.Parent = CurrentRigsF
+		Char3.HumanoidRootPart.Anchored = true
+		Char3.Parent = CurrentRigsF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--teleport characters to scene
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):GetPivot())
+		--give tools
+		RFs.GiveGear:InvokeServer({
+			["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.Screwdriver,["Parent"] = PlrChar ,["Clone"]=true},
+			["Gear2"] = {["Gear"] = game.ReplicatedStorage.Accessories.Pliers,["Parent"] = PlrChar ,["Clone"]=true},
+			["Gear3"] = {["Gear"] = game.ReplicatedStorage.Accessories.Screwdriver,["Parent"] = Char1 ,["Clone"]=true},
+			["Gear4"] = {["Gear"] = game.ReplicatedStorage.Accessories.Pliers,["Parent"] = Char1 ,["Clone"]=true},
+			["Gear5"] = {["Gear"] = game.ReplicatedStorage.Accessories.Screwdriver,["Parent"] = Char2 ,["Clone"]=true},
+			["Gear6"] = {["Gear"] = game.ReplicatedStorage.Accessories.Pliers,["Parent"] = Char2 ,["Clone"]=true},
+			["Gear7"] = {["Gear"] = game.ReplicatedStorage.Accessories.Screwdriver,["Parent"] = Char3 ,["Clone"]=true},
+			["Gear8"] = {["Gear"] = game.ReplicatedStorage.Accessories.Pliers,["Parent"] = Char3 ,["Clone"]=true},
+		})
+		--set up plr defusing animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Defusing.AnimationId,true,true)
+		--set up characters defusing animations
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Defusing.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Defusing.AnimationId,true,true)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Defusing.AnimationId,true,true)
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		------------------
+		--defusing scene-- (5s)
+		------------------
+		--fade blackscreen out(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(2)--2
+		if SkipFlag == true then ResetToDefault() return end
+		--move cam(3s)
+		TS:Create(PlrCam,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera5").CFrame}):Play()
+		task.wait(2)--4
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)--5
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop1 = nil
+		--stop anims, remove tools, set characters in folder
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		Char1.Parent = game.ReplicatedStorage.Characters
+		Char2.Parent = game.ReplicatedStorage.Characters
+		Char3.Parent = game.ReplicatedStorage.Characters
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--remove tools
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1,[2]=Gear2,[3]=Gear3,[4]=Gear4,[5]=Gear5,[6]=Gear6,[7]=Gear7,[8]=Gear8})
+
+		---------------------------
+		--preparing hitting scene--
+		---------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Hitting
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--set lighting
+		game.Lighting.ClearMorningSky.Parent = game.Lighting.Fog
+		game.Lighting.ClockTime = 5.5
+		--set prop1
+		Prop1 = CurrentSceneFolder.Props.PunchingBag
+		Prop1.Parent = CurrentPropsF
+		--set up scene(gym)
+		CDF.Places.Gym.Parent = CurrentPlacesF
+		--define characters
+		Char1 = game.ReplicatedStorage.Characters.Agent4
+		Char2 = game.ReplicatedStorage.Characters.Agent2
+		Char3 = game.ReplicatedStorage.Characters.Agentin2
+		Char4 = game.ReplicatedStorage.Characters.Agentin3
+		--set character clothing
+		Char1:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char1:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char3:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char3:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char4:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char4:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		--anchor and parent characters
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char3.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--teleport characters to scene
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):GetPivot())
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):GetPivot())
+		--set up plr hitting animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Hitting.AnimationId,true,true)
+		--set up character animations
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Run.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Run.AnimationId,true,true)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Lifting.AnimationId,true,true)
+		AnimTrack4 = SMF.LoadAnim(Char4,game.ReplicatedStorage.Animations.Run.AnimationId,true,true)
+		--give tool(barbell)
+		RFs.GiveGear:InvokeServer({
+			["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.BigBarbell,["Parent"] = Char3 ,["Clone"]=true},
+		})
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--hitting scene--
+		-----------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(1)--1
+		if SkipFlag == true then ResetToDefault() return end
+		task.wait(3)--4
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)--5
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop1 = nil
+		--stop anims, set in characters folder, remove tools
+		--stop all animations
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack4:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		AnimTrack4 = nil
+		--remove barbells
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1] = Gear1})
+		--set characters
+		Char1:Destroy()
+		Char2.Parent = game.ReplicatedStorage.Characters
+		Char3.Parent = game.ReplicatedStorage.Characters
+		Char4:Destroy()
+		Char1 = nil
+		Char2 = nil
+		Char3 = nil
+		Char4 = nil
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--reset lighting
+		game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+		CurrentSceneFolder:Destroy()
+
+		---------------------------
+		--preparing jogging scene--
+		---------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Jogging
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0").CFrame
+		--set scene
+		CDF.Places.Scene1.Parent = CurrentPlacesF
+		--set lighting
+		game.Lighting.Fog.Density = 0.3
+		game.Lighting.ClockTime = 7.1
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0").HumanoidRootPart.CFrame)
+		--set up plr running animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Run.AnimationId,true,true)
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--set plrs currentcframe
+		PlrCCV.Value = PlrChar:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--jogging scene--
+		-----------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		--plr starts running
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				PlrChar:PivotTo(PlrCCV.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr1").HumanoidRootPart.CFrame}):Play()
+		task.wait(1)--1
+		if SkipFlag == true then ResetToDefault() return end
+		--cam moving(5s)
+		TS:Create(PlrCam,TweenInfo.new(6,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera7").CFrame}):Play()
+		--plr continues running(6s)
+		TS:Create(PlrCCV,TweenInfo.new(6,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr7").HumanoidRootPart.CFrame}):Play()
+		task.wait(5)--6
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)--7
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--dstroy folder
+		CurrentSceneFolder:Destroy()
+
+
+		----------------------------
+		--preparing learning scene--
+		----------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Learning
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--set clocktime
+		game.Lighting.ClockTime = 10
+		--set props
+		Prop1 = CurrentSceneFolder.Props.OfficeChairs
+		Prop2 = CurrentSceneFolder.Props.Board
+		Prop1.Parent = CurrentPropsF
+		Prop2.Parent = CurrentPropsF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--set characters
+		Char1 = game.ReplicatedStorage.Characters.Agent7
+		Char2 = game.ReplicatedStorage.Characters.Agent2
+		Char3 = game.ReplicatedStorage.Characters.Agent8
+		Char4 = game.ReplicatedStorage.Characters.Agentin5
+		Char5 = game.ReplicatedStorage.Characters.Agentin6
+		Char6 = game.ReplicatedStorage.Characters.Agentin7
+		Char7 = game.ReplicatedStorage.Characters.Mentor
+		--set clothes
+		Char1:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char1:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char3:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char3:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char4:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char4:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char5:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char5:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char6:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char6:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		--teleport characters to scene
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char3.HumanoidRootPart.Anchored = true
+		Char4.HumanoidRootPart.Anchored = true
+		Char5.HumanoidRootPart.Anchored = true
+		Char6.HumanoidRootPart.Anchored = true
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char3:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char3.Name):GetPivot())
+		Char4:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char4.Name):GetPivot())
+		Char5:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char5.Name):GetPivot())
+		Char6:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char6.Name):GetPivot())
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		Char3.Parent = CurrentRigsF
+		Char4.Parent = CurrentRigsF
+		Char5.Parent = CurrentRigsF
+		Char6.Parent = CurrentRigsF
+		---teleport mentor to scene
+		Char7.HumanoidRootPart.Anchored = true
+		Char7:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Mentor0-1.5"):GetPivot())
+		Char7.Parent = CurrentRigsF
+		--give pencil to mentor
+		RFs.GiveGear:InvokeServer({["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.Pen,["Parent"] = Char7 ,["Clone"]=false}})
+		--set up plr sitting animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		--set up other sitting anims
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack3 = SMF.LoadAnim(Char3,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack4 = SMF.LoadAnim(Char4,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack5 = SMF.LoadAnim(Char5,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		AnimTrack6 = SMF.LoadAnim(Char6,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		--set up mentor toolnone animation
+		AnimTrack7 = SMF.LoadAnim(Char7,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,true,Enum.AnimationPriority.Action4)
+		AnimTrack8 = SMF.LoadAnim(Char7,game.ReplicatedStorage.Animations.Idle1.AnimationId,false,true)
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--set mentors currentcframe
+		Char7.CurrentCFrame.Value = Char7:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		------------------
+		--learning scene--
+		------------------
+		--fade blackscreen out
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(1.5)--1.5
+		if SkipFlag == true then ResetToDefault() return end
+		--mentor starts turning around(1s)
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char7:PivotTo(Char7.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		TS:Create(Char7.CurrentCFrame,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Mentor2.5-7"):GetPivot()}):Play()
+		task.wait(1)--2.5
+		if SkipFlag == true then ResetToDefault() return end
+		--showing anim stops
+		AnimTrack7:Stop()
+		--idle anim starts playing
+		AnimTrack8:Play()
+		task.wait(3)--5.5
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in
+		SMF.FadeAnyGui(BlackscreenChildren,0,1.5,false,false)
+		task.wait(1.5)--7
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop2:Destroy()
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--stop mentor anim
+		AnimTrack8:Stop()
+		AnimTrack8 = nil
+		AnimTrack7 = nil
+		--stop trainee anims
+		AnimTrack1:Stop()
+		AnimTrack2:Stop()
+		AnimTrack3:Stop()
+		AnimTrack4:Stop()
+		AnimTrack5:Stop()
+		AnimTrack6:Stop()
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		AnimTrack3 = nil
+		AnimTrack4 = nil
+		AnimTrack5 = nil
+		AnimTrack6 = nil
+		--parent needed characters to folder and destroy not needed anymore characters
+		Char1:Destroy()
+		Char2:Destroy()
+		Char3:Destroy()
+		Char4:Destroy()
+		Char5:Destroy()
+		Char6:Destroy()
+		Char7.Parent = game.ReplicatedStorage.Characters
+		Char1 = nil
+		Char2 = nil
+		Char3 = nil
+		Char4 = nil
+		Char5 = nil
+		Char6 = nil
+		Char7 = nil
+		--remove pencil
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1})
+		Gear1 = nil
+		--dstroy folder
+		CurrentSceneFolder:Destroy()
+
+		---------------------------
+		--preparing lifting scene--
+		---------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Lifting
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--set lighting
+		game.Lighting.ClockTime = 14
+		game.Lighting.ClearMorningSky.Parent = game.Lighting.Fog
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--set up plr lifting animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Lifting.AnimationId,true,true)
+		--set up barbell
+		RFs.GiveGear:InvokeServer({["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.BigBarbell,["Parent"] = PlrChar ,["Clone"]=true}})
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		-----------------
+		--lifting scene--
+		-----------------
+		--starting blackscreen fadeout(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(6)--6
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)--7
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--remove barbell
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1})
+		Gear1 = nil
+		--dstroy folder
+		CurrentSceneFolder:Destroy()
+		--destroy gym
+		CurrentPlacesF.Gym:Destroy()
+		--reset lighting
+		game.Lighting.Fog.ClearMorningSky.Parent = game.Lighting
+
+
+		-------------------------------
+		--preparing lockpicking scene--
+		-------------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Lockpicking
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--set clocktime
+		game.Lighting.ClockTime = 10
+		game.Lighting.Fog.Density = 0.2
+		--set props
+		Prop1 = CurrentSceneFolder.Props.Stack
+		Prop2 = CurrentSceneFolder.Props.TestDoor
+		Prop1.Parent = CurrentPropsF
+		Prop2.Parent = CurrentPropsF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--set mentor
+		Char1 = game.ReplicatedStorage.Characters.Mentor
+		---teleport mentor to scene
+		Char1.HumanoidRootPart.Anchored = true
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char1.Parent = CurrentRigsF
+		--give plr tools
+		RFs.GiveGear:InvokeServer({
+			["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories.LP_Tool1,["Parent"] = PlrChar ,["Clone"]=false},
+			["Gear2"] = {["Gear"] = game.ReplicatedStorage.Accessories.LP_Tool2,["Parent"] = PlrChar ,["Clone"]=false}
+		})
+		--set up plr lockpicking animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Lockpicking.AnimationId,true,true)
+		--set up mentor auraidle animation
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.AuraIdle.AnimationId,true,true)
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		---------------------
+		--lockpicking scene--
+		---------------------
+		--starting blackscreen fadeout(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(6)--6
+		if SkipFlag == true then ResetToDefault() return end
+		--fade blackscreen in(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		task.wait(1)--7
+		if SkipFlag == true then ResetToDefault() return end
+
+		-------------
+		--resetting--
+		-------------
+		--remove props
+		Prop1:Destroy()
+		Prop2:Destroy()
+		Prop1 = nil
+		Prop2 = nil
+		--remove mentor-->not needed any longer
+		Char1:Destroy()
+		Char1 = nil
+		--stop plr anim
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		--remove lockpicking tools
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1,[2]=Gear2})
+		Gear1 = nil
+		Gear2 = nil
+		--dstroy folder
+		CurrentSceneFolder:Destroy()
+		--remove scene(only req. for jogging and lockpicking and both are over)
+		CurrentPlacesF.Scene1:Destroy()
+
+		------------------------
+		--preparing obby scene--
+		-------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Obby
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera0-2").CFrame
+		--set props
+		Prop1 = CurrentSceneFolder.Props.Obby
+		Prop1.Parent = CurrentPropsF
+		--set place 
+		CDF.Places.Scene2.Parent = CurrentPlacesF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr0-1").HumanoidRootPart.CFrame)
+		--set characters
+		Char1 = game.ReplicatedStorage.Characters.AgentRin
+		Char2 = game.ReplicatedStorage.Characters.Agent1
+		--set clothes
+		Char1:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char1:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		---teleport characters to scene
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("AgentRin6"):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(9)"):GetPivot())
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		--set up plr animations
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Walk.AnimationId,true,false)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Jump.AnimationId,true,false)
+		PlrAnimTrack3 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Climb.AnimationId,true,false)
+		--set up character anims
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.Balancing.AnimationId,true,false)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.Jump.AnimationId,true,false)
+		task.wait(1.5)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--set currentcframes
+		PlrCCV.Value = PlrChar:GetPivot()
+		Char1.CurrentCFrame.Value = Char1:GetPivot()
+		Char2.CurrentCFrame.Value = Char2:GetPivot()
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		--------------
+		--obby scene--
+		--------------
+		--starting blackscreen fadeout(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(1)--1
+		if SkipFlag == true then ResetToDefault() return end
+		--player starting to walk(1s)
+		PlrAnimTrack:Play()
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				PlrChar:PivotTo(PlrCCV.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		TS:Create(PlrCCV,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr2").HumanoidRootPart.CFrame}):Play()
+		task.wait(1)--2
+		if SkipFlag == true then ResetToDefault() return end
+		--stop walk anim
+		PlrAnimTrack:Stop()
+		--play jump anim
+		PlrAnimTrack2:Play()
+		--cam starts moving up(4.8s)
+		TS:Create(PlrCam,TweenInfo.new(4.8,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera5.8").CFrame}):Play()
+		--player starts jump(0.35s)
+		TS:Create(PlrCCV,TweenInfo.new(0.35,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr2.35").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.35)--2.35
+		if SkipFlag == true then ResetToDefault() return end
+		--2.35 player starts falling down(0.35s)
+		TS:Create(PlrCCV,TweenInfo.new(0.35,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr2.7-3").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.35)--2.7
+		if SkipFlag == true then ResetToDefault() return end
+		--stop jump anim
+		PlrAnimTrack2:Stop()
+		task.wait(0.3)--3
+		if SkipFlag == true then ResetToDefault() return end
+		--play jump anim
+		PlrAnimTrack2:Play()
+		--player starts jump(0.25s)
+		TS:Create(PlrCCV,TweenInfo.new(0.25,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr3.25").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.25)--3.25
+		if SkipFlag == true then ResetToDefault() return end
+		--3.25 player starts falling(0.25s)
+		TS:Create(PlrCCV,TweenInfo.new(0.25,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr3.5-4").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.25)--3.5
+		if SkipFlag == true then ResetToDefault() return end
+		--stop jump anim
+		PlrAnimTrack2:Stop()
+		task.wait(0.5)--4
+		if SkipFlag == true then ResetToDefault() return end
+		--start playing climb anim
+		PlrAnimTrack3:Play()
+		--player starts climbing up(0.7s)
+		TS:Create(PlrCCV,TweenInfo.new(0.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr4.7").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.7)--4.7
+		if SkipFlag == true then ResetToDefault() return end
+		--player continues climbing(0.5s)
+		TS:Create(PlrCCV,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr5.2").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.5)--5.2
+		if SkipFlag == true then ResetToDefault() return end
+		--player continues climbing(0.3s)
+		TS:Create(PlrCCV,TweenInfo.new(0.3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr5.5").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.3)--5.5
+		if SkipFlag == true then ResetToDefault() return end
+		--start playing balance anim for rin
+		AnimTrack1:Play()
+		--player continues climbing(0.3s)
+		TS:Create(PlrCCV,TweenInfo.new(0.3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Plr5.8").HumanoidRootPart.CFrame}):Play()
+		task.wait(0.3)--5.8
+		if SkipFlag == true then ResetToDefault() return end
+		--stop climbing anim
+		PlrAnimTrack3:Stop()
+		Tweening = false
+		--camera starts moving to rin(0.2s)
+		TS:Create(PlrCam,TweenInfo.new(0.2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera6").CFrame}):Play()
+		task.wait(0.2)--6
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char1:PivotTo(Char1.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		--cam on rin, rin starts moving(2.7s), cam starts moving(2.7s)
+		TS:Create(Char1.CurrentCFrame,TweenInfo.new(2.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("AgentRin8.7"):GetPivot()}):Play()
+		TS:Create(PlrCam,TweenInfo.new(2.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera8.7").CFrame}):Play()
+		task.wait(2.7)--8.7
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = false
+		--cam starts moving to guy(0.2s)
+		TS:Create(PlrCam,TweenInfo.new(0.2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera9").CFrame}):Play()
+		task.wait(0.2)--9
+		if SkipFlag == true then ResetToDefault() return end
+		Tweening = true
+		task.spawn(function()
+			while Tweening == true do
+				Char2:PivotTo(Char2.CurrentCFrame.Value)
+				task.wait()
+				if not Tweening then
+					break
+				end
+			end
+		end)
+		--cam on guy, stop balance anim for rin
+		AnimTrack1:Stop()
+		--play jump anim for guy
+		AnimTrack2:Play()
+		--guy starts jump(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(9.5)"):GetPivot()}):Play()
+		task.wait(0.5)--9.5
+		if SkipFlag == true then ResetToDefault() return end
+		--guy starts falling(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(10-10.5)"):GetPivot()}):Play()
+		task.wait(0.5)--10
+		if SkipFlag == true then ResetToDefault() return end
+		--stop jump anim
+		AnimTrack2:Stop()
+		task.wait(0.5)--10.5
+		if SkipFlag == true then ResetToDefault() return end
+		--play jump anim for guy
+		AnimTrack2:Play()
+		--guy starts jump(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(11)"):GetPivot()}):Play()
+		task.wait(0.5)--11
+		if SkipFlag == true then ResetToDefault() return end
+		--guy starts falling(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(11.5-12)"):GetPivot()}):Play()
+		task.wait(0.5)--11.5
+		if SkipFlag == true then ResetToDefault() return end
+		--stop jump anim
+		AnimTrack2:Stop()
+		task.wait(0.5)--12
+		if SkipFlag == true then ResetToDefault() return end
+		--play jump anim for guy
+		AnimTrack2:Play()
+		--start fading screen black
+		SMF.FadeAnyGui(BlackscreenChildren,0,1,false,false)
+		--guy starts jumping(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(12.5)"):GetPivot()}):Play()
+		task.wait(0.5)--12.5
+		if SkipFlag == true then ResetToDefault() return end
+		--guy starts falling(0.5s)
+		TS:Create(Char2.CurrentCFrame,TweenInfo.new(0.5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{Value = CurrentSceneFolder.RigCFrames:FindFirstChild("Agent1(13)"):GetPivot()}):Play()
+		task.wait(0.5)--13
+		if SkipFlag == true then ResetToDefault() return end
+		--stop jump anim
+		AnimTrack2:Stop()
+		Tweening = false
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop1 = nil
+		Char1:Destroy()-->Rin not needed anymore
+		Char2:Destroy()-->guy not needed anymore
+		Char1 = nil
+		Char2 = nil
+		PlrAnimTrack = nil
+		PlrAnimTrack2 = nil
+		PlrAnimTrack3 = nil
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		CurrentSceneFolder:Destroy()
+
+		----------------------------
+		--preparing shooting scene--
+		----------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.BSS_Training.Shooting
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--set props
+		Prop1 = CurrentSceneFolder.Props.Targets
+		Prop2 = CurrentSceneFolder.Props.ShootingRange
+		Prop1.Parent = CurrentPropsF
+		Prop2.Parent = CurrentPropsF
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		PlrChar:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild("Plr").HumanoidRootPart.CFrame)
+		--set characters
+		Char1 = game.ReplicatedStorage.Characters.Agent6
+		Char2 = game.ReplicatedStorage.Characters.Agentin1
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		---teleport characters to scene
+		Char1.HumanoidRootPart.Anchored = true
+		Char2.HumanoidRootPart.Anchored = true
+		Char1:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char1.Name):GetPivot())
+		Char2:PivotTo(CurrentSceneFolder.RigCFrames:FindFirstChild(Char2.Name):GetPivot())
+		Char1.Parent = CurrentRigsF
+		Char2.Parent = CurrentRigsF
+		--set clothing
+		Char1:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char1:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		Char2:FindFirstChildOfClass("Shirt").ShirtTemplate = game.ReplicatedStorage.Skins.Training.Shirt.ShirtTemplate
+		Char2:FindFirstChildOfClass("Pants").PantsTemplate = game.ReplicatedStorage.Skins.Training.Pants.PantsTemplate
+		task.wait(0.5)
+		if SkipFlag == true then ResetToDefault() return end
+		--give guns
+		RFs.GiveGear:InvokeServer({
+			["Gear1"] = {["Gear"] = game.ReplicatedStorage.Accessories:FindFirstChild("Glock(Prop)"),["Parent"] = PlrChar,["Clone"]=false},
+			["Gear2"] = {["Gear"] = game.ReplicatedStorage.Accessories:FindFirstChild("Deagle(Prop)"),["Parent"] = Char1,["Clone"]=false},
+			["Gear3"] = {["Gear"] = game.ReplicatedStorage.Accessories:FindFirstChild("WaltherP99(Prop)"),["Parent"] = Char2 ,["Clone"]=false}
+		})
+		--set up plr idle and toolnone animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,true,Enum.AnimationPriority.Action4)
+		PlrAnimTrack2 = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Idle1.AnimationId,true,false)
+		--set up character idle and toolnone animations(AT1=Agent idling AT2 =Agent shooting AT3 = Agentin idling AT4 = Agentin shooting))
+		AnimTrack1 = SMF.LoadAnim(Char1,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,false,Enum.AnimationPriority.Action4)
+		AnimTrack2 = SMF.LoadAnim(Char2,game.ReplicatedStorage.Animations.ToolNone.AnimationId,true,false,Enum.AnimationPriority.Action4)
+		task.wait(1)--to load scene
+		if SkipFlag == true then ResetToDefault() return end
+		--play swoosh 
+		MemorySwoosh:Play()
+		task.wait(0.2)
+		if SkipFlag == true then ResetToDefault() return end
+
+		------------------
+		--shooting scene--
+		------------------
+		--starting blackscreen fadeout(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1,false,false)
+		task.wait(2)--2
+		if SkipFlag == true then ResetToDefault() return end
+		--player shoots
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		task.wait(0.35)--2.35
+		if SkipFlag == true then ResetToDefault() return end
+		--player shot over
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		--play agentin toolnone anim
+		AnimTrack2:Play()
+		task.wait(0.65)--3
+		if SkipFlag == true then ResetToDefault() return end
+		--agentin shoots
+		for _, Child in Gear3.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		--stop plr tooolnone anim
+		PlrAnimTrack:Stop()
+		--play plr idle
+		PlrAnimTrack2:Play()
+		task.wait(0.33)--3.33
+		if SkipFlag == true then ResetToDefault() return end
+		--agentin shot over
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		--Play agent shoot anim
+		AnimTrack1:Play()
+		task.wait(0.27)--3.7
+		if SkipFlag == true then ResetToDefault() return end
+		--agent shoots
+		for _, Child in Gear2.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		--stop plr idle
+		PlrAnimTrack2:Stop()
+		--play plr toolnone anim
+		PlrAnimTrack:Play()
+		task.wait(0.23)--4
+		if SkipFlag == true then ResetToDefault() return end
+		--player shoots
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		task.wait(0.23)--4.23
+		if SkipFlag == true then ResetToDefault() return end
+		--agent shot over
+		for _, Child in Gear2.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		task.wait(0.13)--4.35
+		if SkipFlag == true then ResetToDefault() return end
+		--player shot over
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		--stop agent toolnone anim
+		AnimTrack1:Stop()
+		task.wait(0.15)--4.5
+		if SkipFlag == true then ResetToDefault() return end
+		--start to tween out music
+		TS:Create(CurrentSoundTrack,TweenInfo.new(1.3,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0),{Volume = 0}):Play()
+		--agentin shoots
+		for _, Child in Gear3.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		--stop plr toolnone anim
+		PlrAnimTrack:Stop()
+		--play plr idle
+		PlrAnimTrack2:Play()
+		task.wait(0.33)--4.83
+		if SkipFlag == true then ResetToDefault() return end
+		--agentin shot over
+		for _, Child in Gear3.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		--stop plr idle anim
+		PlrAnimTrack2:Stop()
+		--play agent toolnone anim
+		AnimTrack1:Play()
+		--play plr toolnone anim
+		PlrAnimTrack:Play()
+		--fade blackscreen in(0.87s)
+		SMF.FadeAnyGui(BlackscreenChildren,0,0.87,false,false)
+		task.wait(0.07)--4.9
+		if SkipFlag == true then ResetToDefault() return end
+		--player shoots
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		--agent shoots
+		for _, Child in Gear2.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = true
+			end
+		end
+		--stop agentin toolnone anim
+		AnimTrack2:Stop()
+		task.wait(0.25)--5.25
+		if SkipFlag == true then ResetToDefault() return end
+		--player shot over
+		for _, Child in Gear1.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		task.wait(0.2)--5.45
+		if SkipFlag == true then ResetToDefault() return end
+		--stop plr toolnone anim
+		PlrAnimTrack:Stop()
+		--play plr idle
+		PlrAnimTrack2:Play()
+		--agent shot over
+		for _, Child in Gear2.SP:GetChildren() do
+			if Child:IsA("ParticleEmitter") or Child:IsA("Beam") then
+				Child.Enabled = false
+			end
+		end
+		task.wait(0.25)--5.7
+		if SkipFlag == true then ResetToDefault() return end
+		--stop agent toolnone anim
+		AnimTrack1:Stop()
+
+		-------------
+		--resetting--
+		-------------
+		Prop1:Destroy()
+		Prop1 = nil
+		Prop2:Destroy()
+		Prop2 = nil
+		Char1:Destroy()-->not needed anymore
+		Char2:Destroy()-->not needed anymore
+		Char1 = nil
+		Char2 = nil
+		--destroy all guns
+		REs:FindFirstChild("Destroy(SS)"):FireServer({[1]=Gear1,[2]=Gear2,[3]=Gear3})
+		CurrentPlacesF.Scene2:Destroy()
+		--reset anims
+		PlrAnimTrack = nil
+		PlrAnimTrack2:Stop()
+		PlrAnimTrack2=nil
+		AnimTrack1 = nil
+		AnimTrack2 = nil
+		CurrentSceneFolder:Destroy()
+		--stop current soundtrack
+		CurrentSoundTrack:Stop()
+		
+		--get skip button away
+		SkipButtonGUI.Enabled = false
+		SkipButtonGUI:Destroy()
+		--end
+	end
+
+	local function PlayOutroCutscene()
+		--print("starting outro cutscene")
+
+		------------------------------
+		--starting scene preparation--
+		------------------------------
+		--set currentscenefolder
+		CurrentSceneFolder = CDF.Starting_Scene
+		--set first cam 
+		PlrCam.CFrame = CurrentSceneFolder.CamCFrames:FindFirstChild("Camera").CFrame
+		--reset lighting
+		game.Lighting.ClockTime = 6.3
+		game.Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+		game.Lighting.Fog.Density = 0.4
+		game.Lighting.PastEffect.Enabled = false
+		--parent heli in RP
+		--Heli.Parent = game.ReplicatedStorage.SystemStorages.HeliSystemStorage
+		--teleport plr to scene
+		PlrChar.HumanoidRootPart.Anchored = true
+		REs.TeleportChar:FireServer(PlrChar,CurrentSceneFolder.RigCFrames.Plr.HumanoidRootPart.CFrame,nil,0)-->Server-sided teleport so its also visible for other players.
+		--set up dialog
+		if PlrTN_Id then
+			Dialog.NpcName.ImageLabel.Image = PlrTN_Id
+		end
+		Dialog.NpcName.TextLabel.Text = "You"
+		--set up plr idle animation
+		PlrAnimTrack = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Idle1.AnimationId,true,true)
+		--task.wait(0.1)--wait to apply parenting in Rp
+		task.wait(1)
+		--[[
+		--for addsss thumbnail(cuz the ads character spawns at wrong pos)
+		--PlrChar.Humanoid.PlatformStand = false
+		--PlrChar.HumanoidRootPart.Anchored = false
+		--]]
+		--parent heli in workspace
+		--Heli.Parent = game.Workspace
+		--start spinning rotors again
+		Heli.RotateAnglePS.Value = 250
+		Heli.Rotors.MainRotor.RotorBlades.Rotor.RotationScript.Enabled = true
+		Heli.Rotors.MiniRotor.RotorBlades.MiniRotor.RotationScript.Enabled = true
+		--play timewarp sound
+		TimeWarp:Play()
+		task.wait(3.5)--to load scene
+
+		------------------
+		--starting scene--
+		------------------
+		--starting blackscreen fadeout(1s)
+		SMF.FadeAnyGui(BlackscreenChildren,1,1.5,false,false)
+		task.wait(2)--2
+		Dialog.Enabled = true
+		TypeText(Dialog.NpcText.TextLabel,"Ok lets go!",1.5)
+		task.wait(3)--5
+
+		-------------
+		--resetting--
+		-------------
+		PlrAnimTrack:Stop()
+		PlrAnimTrack = nil
+		CurrentSceneFolder:Destroy()
+		CDF:Destroy()
+		--reset dialog
+		Dialog.Enabled = false
+		Dialog.NpcName.ImageLabel.Image = ""
+		Dialog.NpcName.TextLabel.Text = ""
+		Dialog.NpcText.TextLabel.Text = ""
+
+	end
+	
+	--------------------
+	--actual cutscene--
+	-------------------
+	--disable core things
+	Switch_CT_ES(false)
+	
+	--start intro cutscene
+	PlayIntroCutscene()
+	PlayBS_Cutscene()
+	PlayOutroCutscene()
+	
+	--enable core things
+	Switch_CT_ES(true)
+	
+	
+	--this was for making an ad thumbnaillls💅
+	--task.wait(500)
+	
+	
+	--execute additional things(heli flying, etc...)
+	--highlight alex
+	if game.Workspace:FindFirstChild("Characters") then
+		if game.Workspace.Characters.Alexes.Alex1 then
+			if game.Workspace.Characters.Alexes.Alex1:FindFirstChild("Highlight") then
+				game.Workspace.Characters.Alexes.Alex1.Highlight.Enabled = true
+			end
+		end
+	end
+	--give welcome badge
+	REs.GiveBadge:FireServer(WelcomebadgeId)
+	--heli flies away
+	for i = 1,1000 do
+		Heli:TranslateBy(Vector3.new(0.5,1,0)) 
+		task.wait () 
+	end
+	--set pilot in heli
+	Pilot.Parent = Heli
+	PilotSittingAnim:Stop()
+	PilotSittingAnim = nil
+	task.wait(50)
+	--stop spinning rotors again, make rotorblades visible and spins invisible
+	Heli.Rotors.MainRotor.RotorBlades.Rotor.RotationScript.Enabled = false
+	Heli.Rotors.MiniRotor.RotorBlades.MiniRotor.RotationScript.Enabled = false
+	Heli.Rotors.MainRotor.RotorBlades.Rotorblades.Transparency = 0
+	Heli.Rotors.MiniRotor.RotorBlades.MiniRotorblades.Transparency = 0
+	for _, thing in Heli.Rotors.MainRotor.RotorBlades.Rotor:GetChildren() do
+		if thing:IsA("Decal") then
+			thing.Transparency = 1
+		end
+	end
+	for _, thing in Heli.Rotors.MiniRotor.RotorBlades.MiniRotor:GetChildren() do
+		if thing:IsA("Decal") then
+			thing.Transparency = 1
+		end
+	end
+	--Parent Heli in RP
+	Heli.Parent = game.ReplicatedStorage.SystemStorages.HeliSystemStorage
+	task.wait(1)
+	--self-destruction
+	script:Destroy()
+	
+else
+	--re-enable core things
+	Switch_CT_ES(true)
+	--fade out blackscreen
+	Load_GUI:WaitForChild("Black")
+	TS:Create(Load_GUI.Black,TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{BackgroundTransparency = 1}):Play()
+	task.wait(2)
+	Load_GUI:Destroy()
+	--destroy not needed cutscene data
+	CDF:Destroy()
+	task.wait(1)
+	--script self-destruction
+	script:Destroy()
+end
