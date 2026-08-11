@@ -1,0 +1,1102 @@
+
+--Plr data
+local PLR = game.Players.LocalPlayer
+local PlrMouse = PLR:GetMouse()
+
+--Modules
+local SMF = require(game.ReplicatedStorage.Scripts.ModuleScripts.SelfmadeFunctions)
+local AlexDialogHandler = require(game.ReplicatedStorage.Scripts.ModuleScripts:WaitForChild("AlexDialogHandler"))
+
+--Services
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TS = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+
+--folders
+local soundeffects = ReplicatedStorage:FindFirstChild("Music&SoundEffects").SoundEffects
+local alexfolder = game.Workspace:WaitForChild("Characters"):WaitForChild("Alexes") 
+local REs = game.ReplicatedStorage.ScriptCommunication.RemoteEvents
+local clientfolder = PLR:WaitForChild("ClientData")
+local TouchZones = game.Workspace.Zones.TouchZones
+local RPtalaSystem = nil
+local target_laser_system = nil
+local TSinHQ = nil
+
+--cooldowns/debounces
+local AlexDialogDebounce = {Value = false}
+local RoastDebounce = false
+
+--gui text labels
+local MissionText1,MissionText2 = PLR.PlayerGui:WaitForChild("MainGUI"):WaitForChild("Mission"):WaitForChild("ContainerFrame"):WaitForChild("Mission1"),PLR.PlayerGui:WaitForChild("MainGUI"):WaitForChild("Mission"):WaitForChild("ContainerFrame"):WaitForChild("Mission2")
+
+--code
+local correctCode = "89753" 
+
+--connnection tables
+local CurrentSystemConnections = {}
+local CurrentZiplineConnections = {}
+local Current_TMConnections = {}
+local Current_LocalenemyConnections = {}
+local Current_ParttouchConnections = {}
+local Current_HQConnections = {}
+
+--set up mouse ignore list
+PlrMouse.TargetFilter = game.Workspace:WaitForChild("InvisibleParts",5)
+
+--------------------
+--helper functions--
+--------------------
+
+local function UpdateMissiongui(Text,Text2)
+
+	if typeof(Text) == "string" then
+		MissionText1.Text = Text
+	end
+	if typeof(Text2) == "string" then
+		MissionText2.Text = Text2
+	end
+
+end
+
+local function PlayZiplineSwing(Prox:ProximityPrompt,TweenTime:number) -->Play zipline tweens
+	if not Prox then return end
+	if typeof(TweenTime) ~= "number" then return end
+	Prox.Enabled = false
+	PLR.Character.HumanoidRootPart.Anchored = true
+	local TGTCF= Prox:GetAttribute("Target_CFrame")
+	PLR.Character.HumanoidRootPart.CFrame = Prox:GetAttribute("Start_CFrame")
+	task.wait(0.1)
+	TS:Create(PLR.Character.HumanoidRootPart,TweenInfo.new(TweenTime,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = TGTCF}):Play()
+	task.wait(TweenTime)
+	PLR.Character.HumanoidRootPart.Anchored = false
+	Prox.Enabled = true
+end
+
+---------------------------
+--target system functions--
+---------------------------
+
+local function DisableTargetsystem(TargetSystem)
+	--check if disabled but not for 10 because System10 has no laser gate
+	if TargetSystem.Name ~= "System10" then
+		--return if already done
+		if not TargetSystem.LaserBlockage:FindFirstChild("Lasers+LaserStarters"):FindFirstChild("HitBox") then return end
+	end
+	
+	--disable laser gates and target marks
+	for _, Object in TargetSystem:GetChildren() do
+
+		--disable Laser gates
+		if Object.Name == "LaserBlockage" then
+			--destroy hitbox
+			Object:FindFirstChild("Lasers+LaserStarters").HitBox:Destroy()
+			--fade lasers smoothly
+			local Lasers = Object:FindFirstChild("Lasers+LaserStarters").Lasers
+			local TI = TweenInfo.new(1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,0)
+			TS:Create(Lasers,TI,{Transparency = 1}):Play()
+			--play disabling sound
+			local sound = soundeffects:FindFirstChild("LaserShutdown"):Clone()
+			sound.Parent = Lasers
+			sound:Play()
+			Debris:AddItem(sound,1.1) 
+		end
+
+		--disable target marks and set displaydistancetype to none
+		if Object.Name == "Targets" then
+			for _, Target in Object:GetChildren() do
+				--destroy mark
+				if Target:FindFirstChild("Mark") then Target.Mark:Destroy() end
+				--set displaydistancetype to none
+				if Target.Humanoid.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
+					Target.Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+				end
+			end
+		end
+		
+		--disable spinning targets 
+		if Object.Name == "Holders" then
+			for _, part in Object:GetChildren()  do
+				part.Anchored = true
+				part:ClearAllChildren()
+			end
+		end
+		
+	end
+		
+	--handle door pivoting for system 10
+	if TargetSystem.Name == "System10" then
+		if game.Workspace.InvisibleParts:FindFirstChild("SR_Wall") then 
+			game.Workspace.InvisibleParts:FindFirstChild("SR_Wall"):Destroy()
+			local door = game.Workspace.TestdayParts.ShootingRange.EscapeDoor
+			door:PivotTo(CFrame.new(9725.95898, 33.5692673, 396.03479, 0.95105654, 0, -0.309017003, 0, 1, 0, 0.309017003, 0, 0.95105654))
+		end
+	end
+
+end
+
+local function SwitchTargetState(Targetstable,Bool:boolean) -->Update highlight, vulnerable attribute and overhead display
+
+	if typeof(Bool) ~= "boolean" then print("Bool paramteter is not a boolean.") return end
+
+	for _, target in Targetstable do
+		if target:FindFirstChild("Humanoid") then
+			--switch vulnerable state
+			target:FindFirstChild("Humanoid"):SetAttribute("vulnerable",Bool)
+			--switch overhead display state
+			if Bool == true then
+				target:FindFirstChild("Humanoid").DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
+			elseif Bool == false then
+				target:FindFirstChild("Humanoid").DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			end
+		end
+		--switch mark enabled state
+		if target:FindFirstChild("Mark") then
+			target.Mark.Enabled = Bool
+		end
+	end
+	
+
+end
+
+local function checktargets(TargetsFolder)-->checks how many targets are down and fires the cleanup
+
+	local alltargets = #TargetsFolder:GetChildren()
+	local downtargets = 0
+
+	--check how many targets are down
+	for _, Target in TargetsFolder:GetChildren() do
+		if Target:FindFirstChildOfClass("Humanoid") then
+			if Target:FindFirstChildOfClass("Humanoid").DisplayDistanceType == Enum.HumanoidDisplayDistanceType.None then
+				downtargets = downtargets + 1 
+			end
+		end
+	end
+
+	--disable TS if all Targets are down and set new mission text
+	if downtargets == alltargets then -->if all targets are down
+
+		DisableTargetsystem(TargetsFolder.Parent)-->disable the target-system
+		UpdateMissiongui("Continue the obstacle course.")
+		CurrentSystemConnections = {}-->clear connections
+
+	elseif downtargets ~= alltargets then-->if not all targets are down
+
+		UpdateMissiongui("Shoot targets("..tostring(downtargets).."/"..tostring(alltargets))-->update missiongui
+
+	end
+	
+
+end
+
+local function SetTargetDown (target)-->sets a target down
+	
+	-->let the target fold down
+	target:FindFirstChild("HumanoidRootPart").hold.Enabled = false
+	-->disable highlight and overhead display
+	SwitchTargetState({target},false)
+	--Update
+	checktargets(target.Parent)
+	
+end
+
+local function SetupTLS()--> set up target-laser-system
+	
+	--if already set up, return
+	if RPtalaSystem or target_laser_system then return end
+	--set up WS_System
+	target_laser_system = game.ReplicatedStorage.Targets:FindFirstChild("Target-Laser System"):Clone()
+	target_laser_system.Parent = game.Workspace
+	--set up RP_System
+	RPtalaSystem =game.ReplicatedStorage.Targets:FindFirstChild("Target-Laser System")
+	
+end
+
+local function SetupSystemConnections(System)-->creates connections for 1 system
+	
+	--sets up connections(when target died or hitbox touched)
+	for _, Object in System:GetChildren() do
+		
+		--target died connections
+		if Object.Name == "Targets" then
+			for _, Target in Object:GetChildren() do
+				if not Target:FindFirstChild("Humanoid") then print("Target has no humanoid.") return end
+				local connection = Target.Humanoid.Changed:Connect(function() if Target.Humanoid.Health <= 0 then SetTargetDown(Target) end end)
+				table.insert(CurrentSystemConnections,connection)
+			end
+		end
+
+		--hitbox touched connections
+		if Object.Name == "LaserBlockage" and Object:FindFirstChild("Lasers+LaserStarters"):FindFirstChild("HitBox") then
+			local connection = Object:FindFirstChild("Lasers+LaserStarters").HitBox.Touched:Connect(function(part)
+				if RoastDebounce == true then return end -->avoid effect stacking
+				RoastDebounce = true
+				REs.CallEffect:FireServer(PLR.Character.Head,nil,"ElectroShockEffects",Color3.fromRGB(0, 255, 0)) 
+				task.wait(1)
+				RoastDebounce = false
+			end)
+			table.insert(CurrentSystemConnections,connection)
+		end
+
+	end
+	
+end
+
+local function targetsystemchanged ()-->if the current system changes, react and set up systems
+	
+	local systemname = clientfolder.CurrentTS.Value
+
+	if systemname ~= "" then-->If the player is currently in a zone
+
+		local currentsystem = target_laser_system:FindFirstChild(systemname)-->find the current targetsystem
+		if not currentsystem then print("Current system value not existing.") return end
+
+		local numba = string.sub(systemname,7,8)-->cuts the number off the current systems name
+		--print("Cutted system number: "..tostring(numba))
+
+		--turn all targets of the current system to hittable and mark them
+		SwitchTargetState(currentsystem.Targets:GetChildren(),true)
+
+		--turn all targets in the other systems to unhittable and umark them
+		for _, System in target_laser_system:GetChildren()  do
+			if System.Name ~= systemname then 
+				SwitchTargetState(System.Targets:GetChildren(),false)
+			end
+		end
+		
+		--disable all targetsystems behind the plr to cleanup
+		for _, System in target_laser_system:GetChildren()  do
+			if string.sub(System.Name,7,8) < numba then 
+				DisableTargetsystem(System)
+			end
+		end
+		
+		--update mission gui
+		checktargets(currentsystem.Targets)
+		
+		--set up connections for the current system
+		SetupSystemConnections(currentsystem)
+		
+	elseif systemname == "" then-->If the player is currently not in a zone
+
+		--turn all targetsystems to unhittable and unmark them
+		for _, System in target_laser_system:GetChildren()  do
+			SwitchTargetState(System.Targets:GetChildren(),false)
+		end
+		
+		--update mission gui
+		UpdateMissiongui("Continue the obstacle course.")
+		
+	end
+
+end
+
+--------------------
+--random functions--
+--------------------
+local function GiveSelectGUI ()-->gibt dem spieler das selectgui
+
+	if not PLR.leaderstats:FindFirstChild("GunSelections")  then
+		print("giving select gui")
+
+		local gunui = game.ReplicatedStorage.Guis:FindFirstChild("Selectgui"):Clone()
+		task.wait(1.4)
+		gunui.Parent = PLR.PlayerGui
+		gunui:FindFirstChild("select").Enabled = true
+		game.Lighting:WaitForChild("Blur").Enabled = true
+		game.Lighting:WaitForChild("Blur").Size = 24
+
+	end
+
+end
+
+local function pivotheli()--pivotet den Heli
+	if clientfolder.helipivoted.Value == true then return end
+		--Pivot Heli to roof
+		local Heli = game.ReplicatedStorage.SystemStorages.HeliSystemStorage.Heli
+		local HeliTargetCFrame = CFrame.new(10922.1904, 217.190002, 269.280273, -0.970295727, 0, 0.241921902, 0, 1, 0, -0.241921902, 0, -0.970295727)
+		task.wait(1)
+		Heli:PivotTo(HeliTargetCFrame)
+		task.wait(2)
+		Heli.Parent = game.Workspace
+		task.wait(2)
+		Heli.SeatParts:WaitForChild("PilotSeat",10)
+		if not Heli.SeatParts:FindFirstChild("PilotSeat") then print("Heli didnt load in.") return end
+		task.wait(1)
+		--set up pilot
+		local Pilot = game.ReplicatedStorage.Characters:FindFirstChild("Pilot") or Heli:FindFirstChild("Pilot")
+		Pilot.HumanoidRootPart.Anchored = true
+		Pilot:PivotTo(game.ReplicatedStorage.CutsceneData.Cutscene2.Takeoff_Scene.RigCFrames.Pilot:GetPivot())
+		Pilot.Parent = Heli
+		SMF.LoadAnim(Pilot,game.ReplicatedStorage.Animations.Sit.AnimationId,true,true)
+		clientfolder.helipivoted.Value = true 
+end
+
+local function SetupCutsceneProx()
+	--enable prox
+	game.Workspace.Heli.ProxPart.HI_Prompt.Enabled = true
+	--react when prox activated
+	game.Workspace.Heli.ProxPart.HI_Prompt.Triggered:Connect(function()
+		--diable prox
+		game.Workspace.Heli.ProxPart:Destroy()
+		--setup cutscene2-script
+		local CS_2_Script = game.ReplicatedStorage.Scripts.Local.Cutscene2:Clone()
+		CS_2_Script.Parent = PLR.PlayerGui
+		CS_2_Script.Enabled = true
+		return
+	end)
+end
+		
+----------------------------
+--code blocks to intialize--
+----------------------------
+local function SetupHQfunctions ()
+	--cleanup test mission connections if existing
+	if #Current_TMConnections > 0 then
+		for _, connection in Current_TMConnections do
+			connection:Disconnect()
+			table.remove(Current_TMConnections,table.find(Current_TMConnections,connection))
+		end
+	end
+	--cleanup parttouch connections if existing
+	if #Current_ParttouchConnections > 0 then
+		for _, connection in Current_ParttouchConnections do
+			connection:Disconnect()
+			table.remove(Current_ParttouchConnections,table.find(Current_ParttouchConnections,connection))
+		end
+	end
+	--cleanup old hq connections if existing
+	if #Current_HQConnections > 0 then
+		for _, connection in Current_HQConnections do
+			connection:Disconnect()
+			table.remove(Current_TMConnections,table.find(Current_HQConnections,connection))
+		end
+	end
+
+	--cleanup mission texts(since there are no missiontexts needed at end)
+	if MissionText1 then
+		MissionText1.Text = ""
+	end
+
+	if MissionText2 then
+		MissionText2.Text = ""
+	end
+	
+	--setup the lift system
+	if game.Workspace.City:FindFirstChild("BSS_HQ") then
+		if game.Workspace.City:FindFirstChild("BSS_HQ"):FindFirstChild("Elevator") then
+			if game.Workspace.City:FindFirstChild("BSS_HQ"):FindFirstChild("Elevator"):FindFirstChild("Car") then
+				if game.Workspace.City:FindFirstChild("BSS_HQ"):FindFirstChild("Elevator"):FindFirstChild("Car"):FindFirstChild("Display") then
+					local numbafield =  game.Workspace.City.BSS_HQ.Elevator.Car.Display.Screen.SurfaceGui.TextBox
+					local function PlayError()
+						local sound = soundeffects.error:Clone()
+						sound.Parent = numbafield.Parent.Parent
+						sound.Volume = 3
+						sound:Play()
+						numbafield.Text = "0<-->18"
+						Debris:AddItem(sound,1)
+					end
+					local connection = numbafield.FocusLost:Connect(function()
+						if tonumber(numbafield.Text) then
+							if tonumber(numbafield.Text) <= 18 and tonumber(numbafield.Text) >= 0 and math.floor(tonumber(numbafield.Text)) == tonumber(numbafield.Text) then
+								REs.DisplayInput:FireServer(numbafield.Text)
+							else  
+								PlayError()
+							end
+						else
+							PlayError()
+						end
+					end)
+					table.insert(Current_HQConnections,connection)
+				end
+			end
+		end
+	end
+	
+	--target functions for hq
+	local function targetdown (target)--> handelt das umfallen von targets
+		local HRP = target:FindFirstChild("HumanoidRootPart")
+		HRP.hold.Enabled = false
+		target:FindFirstChildOfClass("Humanoid").DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		target:FindFirstChildOfClass("Humanoid"):SetAttribute("NoHit",true)
+		task.wait(1.5)
+		HRP.hold.Enabled = true
+		HRP.MainHinge.TargetAngle = 0
+		task.wait(math.random(7,15))
+		HRP.hold.Enabled = false
+		task.wait(1)
+		HRP.hold.Enabled = true
+		HRP.MainHinge.TargetAngle = 80
+		target:FindFirstChildOfClass("Humanoid").Health = target:FindFirstChildOfClass("Humanoid").MaxHealth
+		target:FindFirstChildOfClass("Humanoid"):SetAttribute("NoHit",false)
+		target:FindFirstChildOfClass("Humanoid").DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
+	end
+
+	local function intializesystem()-->richtet das target-laser-system ein
+
+		if TSinHQ == nil then
+			if game.ReplicatedStorage.Targets:FindFirstChild("HQShootingRange") then
+
+				if #game.ReplicatedStorage.Targets:FindFirstChild("HQShootingRange"):FindFirstChild("Holders"):GetChildren() ~= 2 then
+					repeat task.wait(0.4) until #game.ReplicatedStorage.Targets:FindFirstChild("HQShootingRange"):FindFirstChild("Holders"):GetChildren() == 2
+				end
+
+
+				TSinHQ = game.ReplicatedStorage.Targets:FindFirstChild("HQShootingRange")
+				TSinHQ.Parent = workspace
+			elseif workspace:FindFirstChild("HQShootingRange") then
+				TSinHQ = workspace:FindFirstChild("HQShootingRange")
+			end
+		end
+
+		task.wait(0.1)
+
+		for _, Target in TSinHQ:FindFirstChild("Targets"):GetChildren() do
+			Target:FindFirstChild("HumanoidRootPart"):FindFirstChild("MainHinge").TargetAngle = 80
+			local hum = Target:FindFirstChildOfClass("Humanoid")
+			local connection = hum.Changed:Connect(function()
+				if hum.Health <= 0 and hum.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
+					targetdown(hum.Parent)
+				end
+			end)
+			table.insert(Current_ParttouchConnections,connection)
+		end
+
+	end
+
+	intializesystem()
+	
+	--make döner thingies spin
+	for _, Kebabinator in game.Workspace:WaitForChild("City"):WaitForChild("Ground"):WaitForChild("Park"):WaitForChild("Kebab"):WaitForChild("Interior"):WaitForChild("Desks"):WaitForChild("BackDesk"):WaitForChild("Kebabinators"):GetChildren() do
+		Kebabinator.KebabMeat.Rotate.Enabled = true
+	end
+
+end
+
+local function SetupTouchEvents (TZ_Table)-->Set up touch events(Touchzone table with names)
+	--cleanup ol the ould stuff 🐷🗿 in the attic
+	if #Current_ParttouchConnections > 0 then
+		for _, connection in Current_ParttouchConnections do
+			connection:Disconnect()
+			table.remove(Current_ParttouchConnections,table.find(Current_ParttouchConnections,connection))
+		end
+	end
+	
+	local TouchDB = false
+	--print("resetted TouchDB back to"..tostring(TouchDB))
+	
+	if table.find(TZ_Table,"TowerMarker") and TouchZones:FindFirstChild("TowerMarker") then
+		local connection = TouchZones.TowerMarker.Touched:Connect(function()
+			if TouchDB == true then return end
+			if game.ReplicatedStorage.SystemStorages.TouchZonesStorage:FindFirstChild("TowerMarker") then return end
+			local CDGUI = game.ReplicatedStorage.Guis:FindFirstChild("Bombtimer"):Clone()
+			if not CDGUI then return end
+			TouchDB = true
+			game.Workspace.TestdayParts.TestMission.WarehouseSite.SniperTower:FindFirstChild("Mark").Enabled = true
+			CDGUI.Parent = PLR.PlayerGui
+			CDGUI:FindFirstChild("TimerSystem").Enabled = true
+			TouchZones.TowerMarker.Parent = game.ReplicatedStorage.SystemStorages.TouchZonesStorage
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"TowerUNMarker") and TouchZones:FindFirstChild("TowerUNMarker") then
+		local connection = TouchZones:FindFirstChild("TowerUNMarker").Touched:Connect(function()
+			task.wait(0.1)
+			if TouchDB == true then return end
+			if not TouchZones:FindFirstChild("TowerUNMarker") then return end
+			TouchDB = true
+			game.Workspace.TestdayParts.TestMission.WarehouseSite.SniperTower:FindFirstChild("Mark").Enabled = false
+			TouchZones:FindFirstChild("TowerUNMarker").Parent = game.ReplicatedStorage.SystemStorages.TouchZonesStorage
+			task.wait(0.1)
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"TowerBox") and TouchZones:FindFirstChild("TowerBox") then
+		local connection = TouchZones:FindFirstChild("TowerBox").Touched:Connect(function()
+			if TouchDB == true then return end
+			TouchDB = true
+			if MissionText2.Text ~= "Get into the building." then
+				MissionText2.Text = "Get into the building."
+			end
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"FoundWayInB") and TouchZones:FindFirstChild("FoundWayInB") then
+		local connection = TouchZones:FindFirstChild("FoundWayInB").Touched:Connect(function()
+			if TouchDB == true then return end
+			TouchDB = true
+			if MissionText2.Text ~= "" then
+				MissionText2.Text = ""
+				TouchZones:WaitForChild("TowerBox").Parent = game.ReplicatedStorage.SystemStorages:FindFirstChild("TouchZonesStorage")
+				TouchZones:WaitForChild("FoundWayInB").Parent = game.ReplicatedStorage.SystemStorages:FindFirstChild("TouchZonesStorage")
+			end
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"PlanthouseBox") and TouchZones:FindFirstChild("PlanthouseBox") then
+		local connection = TouchZones:FindFirstChild("PlanthouseBox").Touched:Connect(function()
+			if TouchDB == true then return end
+			TouchDB = true
+			if MissionText2.Text ~= "Find the next door to escape the planthouse." then
+				MissionText2.Text = "Find the next door to escape the planthouse."
+			end
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"FoundWayOuttaPH") and TouchZones:FindFirstChild("FoundWayOuttaPH") then
+		local connection = TouchZones:FindFirstChild("FoundWayOuttaPH").Touched:Connect(function()
+			if TouchDB == true then return end
+			if not TouchZones:FindFirstChild("PlanthouseBox") then return end
+			TouchDB = true
+			if MissionText2.Text == "Find the next door to escape the planthouse." then
+				MissionText2.Text = ""
+			end
+			if not game.Workspace.Characters.Alexes:FindFirstChild("Alex10") then
+				game.ReplicatedStorage.SystemStorages.AlexSystemStorage.Alex10.Parent = game.Workspace.Characters.Alexes
+			end
+			TouchZones:FindFirstChild("PlanthouseBox").Parent = game.ReplicatedStorage.SystemStorages:FindFirstChild("TouchZonesStorage")
+			TouchZones:FindFirstChild("FoundWayOuttaPH").Parent = game.ReplicatedStorage.SystemStorages:FindFirstChild("TouchZonesStorage")
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+
+	if table.find(TZ_Table,"BossRoomBox") and TouchZones:FindFirstChild("BossRoomBox") then
+		local connection = TouchZones:FindFirstChild("BossRoomBox").Touched:Connect(function()
+			if TouchDB == true then return end
+			TouchDB = true
+			if MissionText2.Text ~= "Find the code to unlock the door." then
+				MissionText2.Text = "Find the code to unlock the door."
+			end
+			TouchDB = false
+		end)
+		table.insert(Current_ParttouchConnections,connection)
+	end
+	
+end
+
+local function SetupEnemyHandler()-->enemy-tode handeln(sniperenemis und guards und rumsteher-enemis)
+	if #Current_LocalenemyConnections > 0 then
+		for _, connection in Current_LocalenemyConnections do
+			connection:Disconnect()
+			table.remove(Current_LocalenemyConnections,table.find(Current_LocalenemyConnections,connection))
+		end
+	end
+	local enemyfolder
+	local localenemiesfolder
+	-->handles server-sided enemies
+	if game.Workspace.Characters:FindFirstChild("Enemies") then 
+
+		enemyfolder = game.Workspace.Characters.Enemies
+		for _, enemy in enemyfolder:GetChildren() do
+			if enemy:FindFirstChildOfClass("Humanoid") then
+				enemy.Humanoid.Changed:Connect(function()
+					if enemy.Humanoid.Health <= 0 then
+						REs.KillChar:FireServer(enemy)
+					end
+				end)
+			end
+		end 
+
+	end
+	
+	-->handles client-sided enemies
+	if game.Workspace.Characters:FindFirstChild("LocalEnemies") then
+		--reset old connections if existing
+		if #Current_LocalenemyConnections > 0 then
+			for _, connection in Current_LocalenemyConnections do
+				connection:Disconnect()
+			end
+		end
+		
+		--debounce so its not like all snipers can shoot same time
+		local SniperDB = false
+		--set mission text
+		localenemiesfolder = game.Workspace.Characters:FindFirstChild("LocalEnemies")
+		--function to check Npc count
+		local function checkNpcCount()
+			local remainingNpcs = localenemiesfolder:GetChildren()
+			--set things if all ded
+			if #remainingNpcs == 0 then
+				if game.Workspace.InvisibleParts.SniperWall.CanCollide == false then return end
+				--set sniperwall uncollidable so the player can get trough
+				game.Workspace.InvisibleParts.SniperWall.CanCollide = false
+				--setup zipline system
+				game.Workspace.Ziplines.Zipline3.Transparency = 0
+				game.Workspace.Ziplines.Zipline3.Attachment.ZL_Prox.Enabled = true
+				--set mission text 
+				MissionText1.Text = "Use the zipline to get to the other tower"
+				--place alex9 in workspace if not already
+				if game.ReplicatedStorage.SystemStorages.AlexSystemStorage:FindFirstChild("Alex9") then
+					game.ReplicatedStorage.SystemStorages.AlexSystemStorage:FindFirstChild("Alex9").Parent = game.Workspace.Characters.Alexes
+				end
+				--cleanup the connections
+				for _, connection in Current_LocalenemyConnections do
+					connection:Disconnect()
+				end
+			else
+				MissionText1.Text = "Shoot all visible enemies in the yard and on the towers.("..9-#remainingNpcs.."/9)"
+			end
+		end
+		local connection1 = localenemiesfolder.ChildRemoved:Connect(checkNpcCount)
+		table.insert(Current_LocalenemyConnections,connection1)
+
+		-->handles the sniping sniper npcs
+		local function snipe(hitpart,Sniper) 
+			--return in specific cases
+			if SniperDB == true then return end
+			if not hitpart:FindFirstAncestorWhichIsA("Model") then return end
+			if not game.Players:GetPlayerFromCharacter(hitpart:FindFirstAncestorWhichIsA("Model")) then return end
+			
+			SniperDB = true
+			
+			local Weapon = Sniper:FindFirstChildOfClass("Tool")
+			local shotsound = Weapon.Chamber.Shot
+			local Shot_Trace = Sniper.shot
+			local targetattachent = Sniper.HumanoidRootPart.target
+			local hittedchar = hitpart:FindFirstAncestorWhichIsA("Model")
+			--Setup shot effects
+			shotsound:Play()
+			targetattachent.WorldCFrame = hittedchar.HumanoidRootPart.CFrame
+			Shot_Trace.Enabled = true
+			for _, Child in Weapon.SP:GetChildren() do
+				if Child:IsA("ParticleEmitter") then
+					Child.Enabled = true
+				end
+			end
+			--reset hitted player
+			REs.CallEffect:FireServer(PLR.Character.Head,nil,"ResetEffects")
+			--disable shot effects
+			task.wait(0.5)
+			for _, Child in Weapon.SP:GetChildren() do
+				if Child:IsA("ParticleEmitter") then
+					Child.Enabled = false
+				end
+			end
+			Shot_Trace.Enabled = false
+
+			task.wait(2.7)
+			SniperDB = false
+		end
+		
+		-->helper to set up animations
+		local function animate (dude,anim)
+			SMF.LoadAnim(dude,anim.AnimationId,true,true,Enum.AnimationPriority.Action2)
+		end
+
+		for _, Npc in localenemiesfolder:GetChildren() do
+			--setup npc death connections
+			if Npc:FindFirstChildWhichIsA("Humanoid") then
+				local connection2 = Npc:FindFirstChildWhichIsA("Humanoid").Changed:Connect(function()
+					if Npc.Humanoid.Health <= 0 then
+						task.wait(0.7)
+						Npc.Parent = game.ReplicatedStorage.SystemStorages.LocalEnemiesStorage
+					end
+				end)
+				table.insert(Current_LocalenemyConnections,connection2)
+			end
+			
+			--setup sniperaim-touch-connections
+			if Npc:FindFirstChild("hitbox") then
+				local connection3 = Npc.hitbox.Touched:Connect(function(part)
+					if part.Transparency <= 0 then
+						snipe(part,Npc)
+					end
+				end)
+				table.insert(Current_LocalenemyConnections,connection3)
+			end
+			
+			--setup animations
+			if Npc:IsA("Model") and Npc:FindFirstChild("Idle") then
+				animate(Npc,Npc:FindFirstChild("Idle"))
+			end
+
+		end
+
+	end
+
+end
+
+local function SetupCodeAtTM () -->Intialize code at test mission
+	--disconnect old connections if there are any 
+	if #Current_TMConnections > 0 then
+		for _, connection in pairs(Current_TMConnections) do
+			connection:Disconnect()
+			table.remove(Current_TMConnections,table.find(Current_TMConnections,connection))
+		end
+	end
+
+	-->handles the rope at test mission
+	local connection0 = game.Workspace.Ziplines.Zipline3.Attachment.ZL_Prox.Triggered:Connect(function()
+		PlayZiplineSwing(game.Workspace.Ziplines.Zipline3.Attachment.ZL_Prox,5)
+	end)
+	table.insert(Current_TMConnections,connection0)
+	
+	-->handle the ziplines during test mission
+	if game.Workspace.TestdayParts.TestMission.Warehouse.Floors.Floor4.Rooms:FindFirstChild("Cleaningroom") then
+	--print("intialized zipline prox")
+	-->handles climbing in the warehouse
+	local WireSystem = game.Workspace.TestdayParts.TestMission.Warehouse.Floors.Floor4.Rooms.Cleaningroom.WireSystem
+	local r1 = WireSystem:FindFirstChild("Rope1")
+	local r2 = WireSystem:FindFirstChild("Rope2")
+	local fixpoint = WireSystem.Attachpoint1
+	local fixpointwo = WireSystem.Attachpoint2
+	local RA1 = r1:FindFirstChild("RA1")
+	local RA2 = fixpoint:FindFirstChild("RA2")
+	local RA3 = fixpointwo:FindFirstChild("RA3")
+	local Prox = WireSystem.Wire.Proxpart:FindFirstChild("Prox")
+	local Prox1 = RA1:FindFirstChild("prox")
+	local Prox2 = RA2:FindFirstChild("prox")
+	local ClimbAnim = SMF.LoadAnim(PLR.Character,game.ReplicatedStorage.Animations.Climb.AnimationId,false,true)
+	local char = PLR.Character
+	local HUM = char:FindFirstChildWhichIsA("Humanoid")
+	local climbanim = SMF.LoadAnim(PLR.Character,game.ReplicatedStorage.Animations.Climb.AnimationId,true,false)
+
+	--when the player triggers the prox for the wires
+	local connection1 = Prox.Triggered:Connect(function()
+		--prevent spamming
+		Prox.Enabled = false
+		--make first wire and attachpoint visible
+		r1.Transparency =0
+		fixpoint.Transparency = 0
+		--Parent the wires Model into the System storage(because u used it)
+		WireSystem.Wire.Parent = game.ReplicatedStorage.SystemStorages.WiresystemStorage
+		--enable prox to climb the wire
+		Prox1.Enabled = true
+	end)
+	table.insert(Current_TMConnections,connection1)
+
+	--when the player triggers the prox on wire1
+	local connection2 = Prox1.Triggered:Connect(function()
+		--prevent spamming
+		Prox1.Enabled = false
+		--attach wire if not already attached
+		if clientfolder.wiresattached.Value == false then
+			Prox2.Enabled = true
+			Prox2.ActionText = "attach"
+			Prox2.ObjectText = "wire"
+		end
+		local TgtCFrame = SMF.MakeCFrame(Vector3.new(10980, 147, 260),Vector3.new(-15, 180, 0))
+		--teleport character to start pos
+		PLR.Character.HumanoidRootPart.Anchored = true
+		PLR.Character.HumanoidRootPart.CFrame = TgtCFrame
+		task.wait(0.2)
+		--start climbing
+		TgtCFrame = SMF.MakeCFrame(Vector3.new(10980, 199, 273.2),Vector3.new(-15, 180, 0))
+		TS:Create(PLR.Character.HumanoidRootPart,TweenInfo.new(7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = TgtCFrame}):Play()
+		climbanim:Play()
+		task.wait(7)
+		--stop climbing
+		climbanim:Stop()
+		PLR.Character.HumanoidRootPart.Anchored = false
+		--enable prox again
+		Prox1.Enabled = true
+
+	end)
+	table.insert(Current_TMConnections,connection2)
+	
+	--when the player triggers the prox on wire2
+	local connection3 = Prox2.Triggered:Connect(function()
+		if clientfolder.wiresattached.Value == false then
+			--attach wire2, change prox action text like now u can climb it
+			r2.Transparency = 0
+			fixpointwo.Transparency = 0 
+			Prox2.ActionText = "climb"
+			--set value so we know plr has attached all ropes
+			clientfolder.wiresattached.Value = true
+		else
+			--prevent spamming
+			Prox2.Enabled = false
+			--teleport to start pos
+			PLR.Character.HumanoidRootPart.Anchored = true
+			local TgtCFrame = SMF.MakeCFrame(Vector3.new(10980, 194, 273.2),Vector3.new(71.216, 14.369, 52.864))
+			PLR.Character.HumanoidRootPart.CFrame = TgtCFrame
+			task.wait(0.2)
+			--start climbing
+			climbanim:Play()
+			TgtCFrame = SMF.MakeCFrame(Vector3.new(10952, 202, 305.5),Vector3.new(71.216, 14.369, 52.864))
+			TS:Create(PLR.Character.HumanoidRootPart,TweenInfo.new(5,Enum.EasingStyle.Linear,Enum.EasingDirection.Out),{CFrame = TgtCFrame}):Play()
+			task.wait(5)
+			--stop climbing
+			climbanim:Stop()
+			PLR.Character.HumanoidRootPart.Anchored = false
+			--enable prox again
+			Prox2.Enabled = true
+		end
+	end)
+	table.insert(Current_TMConnections,connection3)
+	end
+
+	if game.Workspace.TestdayParts.TestMission.Warehouse.Doors:FindFirstChild("CodeDoor") then
+	local codeDoor = game.Workspace.TestdayParts.TestMission.Warehouse.Doors.CodeDoor.CodeDoor
+	local codeBOX = codeDoor.Parent.CodePanel.SurfaceGui.CodeBox
+	--react when the player enters a text in the code gui
+	local connection4 = codeBOX.FocusLost:Connect(function()
+		if codeBOX.Text == correctCode then-->If code is correct
+			--lock codebox: shouldnt be editable anymore
+			codeBOX.Interactable = false
+			codeBOX.Text = "correct code!"
+			--set tweeninfo
+			local Ti = TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0)
+			--Open door
+			TS:Create(codeDoor,Ti,{Orientation = codeDoor.Orientation +Vector3.new(0,-90,0),Position = codeDoor.Position - Vector3.new(codeDoor.Size.X/2,0,codeDoor.Size.X/2)}):Play()
+			--play succes sound
+			local sound = soundeffects.success:Clone()
+			sound.Parent = codeDoor
+			sound.Volume = 3
+			sound:Play()
+			Debris:AddItem(sound,4)
+			--set touchzone in RP bc not needed anymore
+			TouchZones.BossRoomBox.Parent = game.ReplicatedStorage.SystemStorages.TouchZonesStorage
+			--set missiontext bc mission done
+			MissionText2.Text = ""
+		elseif codeBOX.Text ~= correctCode and codeBOX.Text ~= "enter code" then
+			--lock codebox, shouldnt be editable anymore
+			codeBOX.Interactable = false
+			codeBOX.Text = "wrong code"
+			--play error sound
+			local sound = soundeffects.error:Clone()
+			sound.Parent = codeDoor
+			sound.Volume = 3
+			sound:Play()
+			Debris:AddItem(sound,0.3)
+			task.wait(0.3)
+			--reset text
+			codeBOX.Text = "enter code"
+			--codebox editable again
+			codeBOX.Interactable = true
+		end
+	end)
+	table.insert(Current_TMConnections,connection4)
+	end
+
+	if game.Workspace.TestdayParts.TestMission.Warehouse.Floors.Floor4.Rooms.SecretRoom.BigBombasticBomb:FindFirstChild("ProxPart") then
+		local DefuseProx=game.Workspace.TestdayParts.TestMission.Warehouse.Floors.Floor4.Rooms.SecretRoom.BigBombasticBomb.ProxPart.DefuseProx
+		--react when the player defuses the bomb
+		local connection5 = DefuseProx.Triggered:Connect(function()
+			--check if player actually has bombtimer-gui, break if he hasnt
+			if not PLR.PlayerGui:FindFirstChild("Bombtimer") then print("No Bombtimer gui in Playergui") return end
+			--remove bombtimer gui
+			PLR.PlayerGui:FindFirstChild("Bombtimer"):Destroy()
+			--disable prox
+			DefuseProx.Enabled = false
+			--set value so we know plr defused the bomb
+			clientfolder.bombdefused.Value = true
+			--set plrs missiontext so he knows he needs to get on roof
+			MissionText1.Text = "Get on the roof."
+			--unset missiogui2(in case that there is smth)
+			MissionText2.Text = ""
+			--enable prox for the roof door
+			game.Workspace.TestdayParts.TestMission.Warehouse:FindFirstChild("Doors"):FindFirstChild("Door11").Prox.Enabled = true
+			--enable heli prox
+			SetupCutsceneProx()
+		end)
+		table.insert(Current_TMConnections,connection5)
+	end
+	
+	--handle camera disabling
+	local cams = game.Workspace.TestdayParts.TestMission.Warehouse.Cams
+
+	for _,cam in cams:GetChildren() do
+		if cam:FindFirstChild("Bracket") then
+			if cam.Bracket:FindFirstChild("Bracket") then 
+				local camtriggercon = cam.Bracket.Bracket.DisablingProx.Triggered:Connect(function()
+					print("1 camera connection set up")
+					REs.DisableCam:FireServer(cam.Name)
+					cam.Bracket.Bracket.DisablingProx.Enabled = false
+				end)
+				table.insert(Current_TMConnections,camtriggercon)
+			end
+		end
+	end
+	
+	--print("cameras intialized")
+	--handle door opening, closing and unlocking
+	local Doors = game.Workspace.TestdayParts.TestMission.Warehouse.Doors
+	local function InteractWithDoor (door)
+		
+		door.Prox.Enabled = false
+		
+		local openBV = door.open --> open bool value
+
+		if door.Name == "Door11" then
+			-->set the missiontext for roof
+			if MissionText1.Text ~= "Get in the heli." then
+				MissionText1.Text = "Get in the heli."
+			end
+		end
+		
+		if openBV.Value == true then 
+			--print("closing door...")
+			if door.Orientation == Vector3.new(0,0,0) then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,90,0),Position = door.Position + Vector3.new(door.Size.X/2,0,door.Size.X/2)}):Play()
+			elseif door.Orientation == Vector3.new(0,-90,0) then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,90,0),Position = door.Position + Vector3.new(-door.Size.X/2,0,door.Size.X/2)}):Play()  -- -5.52/2
+			elseif door.Orientation == Vector3.new(0,180,0) then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,90,0),Position = door.Position + Vector3.new(-door.Size.X/2,0,-door.Size.X/2)}):Play()
+			elseif door == Doors.Door8 then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{CFrame = CFrame.new(10871.0723,73.8139954,351.490234,0.258818954,0,0.965925872,0,1,0,-0.965925872,0,0.258818954)}):Play()
+			end
+			task.wait(3)
+			door.Prox.ActionText = "open"
+			openBV.Value = false
+		elseif openBV.Value == false then
+			--print("opening door...")
+			if door.Orientation == Vector3.new(0,-90,0)  then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,-90,0),Position = door.Position + Vector3.new(door.Size.X/2,0,door.Size.X/2)}):Play()
+			elseif door.Orientation == Vector3.new(0,0,0) then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,-90,0),Position = door.Position + Vector3.new(door.Size.X/2,0,-door.Size.X/2)}):Play()
+			elseif door.Orientation == Vector3.new(0,90,0) then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{Orientation = door.Orientation +Vector3.new(0,-90,0),Position = door.Position + Vector3.new(-door.Size.X/2,0,-door.Size.X/2)}):Play()
+			elseif door == Doors.Door8 then
+				TS:Create(door,TweenInfo.new(3,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,0),{CFrame = CFrame.new(10869.1553,73.8139954,348.168945,0.965925872,0,-0.258818954,0,1,0,0.258818954,0,0.965925872)}):Play()
+			end
+			task.wait(3)
+			if door.locked.Value == true then
+				--print("player unlocked door")
+				door.locked.Value = false
+				door.Prox.HoldDuration = 1
+			end
+			door.Prox.ActionText = "close"
+			openBV.Value = true
+			--print(door.Orientation)
+		end
+
+		door.Prox.Enabled = true
+			
+	end
+	
+	
+	--setup door connections
+	for _,DoorUnion in Doors:GetChildren() do
+		if not DoorUnion:IsA("Model") then 
+			local TriggerConnection = DoorUnion.Prox.Triggered:Connect(function()
+				InteractWithDoor(DoorUnion)
+				--print("Interacting-prox for door triggered")
+			end)
+			table.insert(Current_TMConnections,TriggerConnection)
+		end
+	end
+	
+	----print("hi")
+	
+end
+
+local function SetupDialogs()-->richtet die Dialoge ein
+	if alexfolder then -->regelt die dialoge
+		AlexDialogHandler.Init({
+			PLR = PLR,
+			alexfolder = alexfolder,
+			Lighting = Lighting,
+			StarterGui = StarterGui,
+			debounceState = AlexDialogDebounce,
+		})
+	end
+end
+
+--local function SetupMouseFilter()--> regelt den maus-filter
+--	if workspace.Zones:FindFirstChild("ToolZones") then
+--		PlrMouse.TargetFilter = game.Workspace.Zones.ToolZones
+--	end
+--end
+
+------------------------------------------------
+--Main function to setup things based on stage--
+------------------------------------------------
+
+local function UpdateCodeBasedOnStage()
+	print("updating code based on stage")
+	--if plr is at stage 2
+	if PLR:FindFirstChild("leaderstats").Stage.Value == 2 then
+		--setup ziplines
+		for i = 1,2 do
+			local Connection =game.Workspace.Ziplines:FindFirstChild("Zipline"..tostring(i)).Attachment.ZL_Prox.Triggered:Connect(function() PlayZiplineSwing(game.Workspace.Ziplines:FindFirstChild("Zipline"..tostring(i)).Attachment.ZL_Prox,4) end)
+			game.Workspace.Ziplines:FindFirstChild("Zipline"..tostring(i)).Attachment.ZL_Prox.Enabled = true
+			table.insert(CurrentZiplineConnections,Connection)
+		end
+		--delete Highlight if existing
+		if alexfolder.Alex1:FindFirstChild("Highlight") then alexfolder.Alex1:FindFirstChild("Highlight"):Destroy() end
+		--give selectgui
+		GiveSelectGUI()
+	end
+	--if plr is at stage 3
+	if PLR:FindFirstChild("leaderstats").Stage.Value == 3 then
+		for i,Connection in pairs(CurrentZiplineConnections) do
+			Connection:Disconnect()
+			table.remove(CurrentZiplineConnections,table.find(CurrentZiplineConnections,Connection))
+		end
+	end
+	--if plr is at obby
+	if PLR:FindFirstChild("leaderstats").Stage.Value > 0 and PLR:FindFirstChild("leaderstats").Stage.Value < 49 then
+		if not target_laser_system then SetupTLS() end
+	end
+	--if plr is at rotating laser walls
+	if PLR:FindFirstChild("leaderstats").Stage.Value > 40 and PLR:FindFirstChild("leaderstats").Stage.Value < 45 then
+		for _, RLW in game.Workspace.TestdayParts.SwimPart.RotatingLaserWalls:GetChildren() do
+			if RLW.ModelRotator.Enabled == false then
+				REs.ChangeProperties:FireServer(RLW.ModelRotator,{["Enabled"]= true})--RotatingLaserWall
+			end
+		end
+	end
+	--if plr is at stage 45(end of rotating laser walls)
+	if PLR.leaderstats.Stage.Value == 45 then
+		for _, RLW in game.Workspace.TestdayParts.SwimPart.RotatingLaserWalls:GetChildren() do
+			if RLW.ModelRotator.Enabled == true then
+				REs.ChangeProperties:FireServer(RLW.ModelRotator,{["Enabled"]= false})--RotatingLaserWall
+			end
+		end
+	end
+	--if player is at test mission
+	if PLR:FindFirstChild("leaderstats").Stage.Value > 48 and PLR:FindFirstChild("leaderstats").Stage.Value < 57 then
+		--setup touch zones
+		SetupTouchEvents({"TowerMarker","TowerUNMarker","FoundWayOuttaPH","FoundWayInB","PlanthouseBox","BossRoomBox"})
+		--pivot the heli
+		pivotheli()
+		--setup guard handler
+		SetupEnemyHandler()
+		--setup other systems at test mission
+		SetupCodeAtTM()
+	end
+	--If plr is in the end
+	if PLR:FindFirstChild("leaderstats").Stage.Value == 57 then
+		SetupHQfunctions() 
+	end
+end
+
+
+--do the 1-time-only events
+if PLR.leaderstats.Stage.Value ~= 57 and PLR.leaderstats.Stage.Value ~= 0 then GiveSelectGUI() end
+SetupDialogs()
+--SetupMouseFilter()
+
+--do the stage-based events
+UpdateCodeBasedOnStage()
+
+---------------------------------------------
+--connections for all stages except the end--
+---------------------------------------------
+if PLR:FindFirstChild("leaderstats").Stage.Value ~= 57 then
+	PLR:FindFirstChild("leaderstats").Stage.Changed:Connect(UpdateCodeBasedOnStage)
+	clientfolder.CurrentTS.Changed:Connect(function()
+		if not target_laser_system then return end
+		--if type is not equal to number return
+		if typeof(tonumber(string.sub(clientfolder.CurrentTS.Value,7,8))) ~= "number" then return end
+		if tonumber(string.sub(clientfolder.CurrentTS.Value,7,8)) < 11 then
+			targetsystemchanged()
+		end
+	end)
+	REs.ResetPlrCS.OnClientEvent:Connect(function()
+		REs.CallEffect:FireServer(PLR.Character.Head,nil,"ResetEffects")
+	end)
+end
