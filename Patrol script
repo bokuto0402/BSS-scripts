@@ -1,0 +1,129 @@
+local turret = script:FindFirstAncestorWhichIsA("Model")
+local hum = turret:FindFirstChildOfClass("Humanoid")
+local HumRootpart = turret:FindFirstChild("HumanoidRootPart")
+local settings = hum.Parent:FindFirstChild("Settings")
+local Uppertorso = turret:FindFirstChild("UpperTorso")
+local CurrentPos=nil
+local BeforePos = nil
+local CurrentOrientation = nil
+local RaycastDistance = 10
+local Patroling = true
+
+--Setup ignoretable
+local ignoreList = {}
+--insert turret
+table.insert(ignoreList,turret)
+--insert touchzones
+table.insert(ignoreList,game.Workspace.Zones.TouchZones)
+--insert touchzones
+table.insert(ignoreList,game.Workspace.Zones.ToolZones)
+
+--checks and handles if the npc is stuck
+task.spawn(function()
+	while true do
+		BeforePos = HumRootpart.Position
+		task.wait(5)
+		CurrentPos = HumRootpart.Position
+		CurrentOrientation = HumRootpart.Orientation
+		if (BeforePos-CurrentPos).Magnitude < 5 then
+			Patroling = false
+
+			local function checkWay(startPosition,Orientation)
+
+				--direction and distance
+				local direction = HumRootpart.Orientation
+
+				--Create RaycastParams
+				local raycastParams = RaycastParams.new()
+				raycastParams.FilterDescendantsInstances = ignoreList
+				raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+				raycastParams.CollisionGroup = "Default"
+				raycastParams.IgnoreWater = true
+
+				-- Cast the ray
+				local raycastResult = workspace:Raycast(startPosition, HumRootpart.Orientation * RaycastDistance, raycastParams)
+
+				-- Check if something was hit, return new targetpos and obstacle if it exists
+				if raycastResult then
+					return raycastResult.Instance,raycastResult.Position
+				else
+					return nil
+				end
+			end
+
+			-->check walkways in all directions and break if way found
+			for i = 1,4 do
+
+				local Obstacle,NewTargetpos = checkWay(CurrentPos,CurrentOrientation+Vector3.new(0,CurrentOrientation.Y+i*90,0)) 
+				if Obstacle and NewTargetpos then
+					if Obstacle.CanCollide == false then
+						--set new walkpoint
+						hum.WalkToPoint = NewTargetpos
+						--wait until point reached
+						repeat task.wait(0.2) until (Uppertorso.Position-NewTargetpos).Magnitude < 2
+						print("npc trying to get out of his trap")
+						--enable patrol again
+						Patroling = true
+						break
+					end
+				elseif Obstacle == nil then
+					NewTargetpos = turret:GetPivot()
+					local thingy = CFrame.new()
+					NewTargetpos= CFrame.new(NewTargetpos.Position) * CFrame.new(math.rad(0),math.rad(CurrentOrientation.Y+i*90),math.rad(0))
+					NewTargetpos = NewTargetpos.LookVector * RaycastDistance
+					--set new walkpoint
+					hum.WalkToPoint = NewTargetpos
+					--wait until point reached
+					repeat task.wait(0.2) until (Uppertorso.Position-NewTargetpos).Magnitude < 2
+					print("npc trying to get out of his trap")
+					--enable patrol again
+					Patroling = true
+					break
+				end
+
+			end
+
+		end
+	end
+end)
+
+if #settings.patrol:GetChildren() > 1 then-->Handle patrol guard routes
+	if settings.patroltype.Value == "CIRCULAR" then    
+		while Patroling == true do
+			hum.WalkToPoint = settings.patrol:FindFirstChild("point1").Value
+			for i = 1,#settings.patrol:GetDescendants() do
+				local pos = settings.patrol:FindFirstChild("point"..tostring(i)).Value
+				hum.WalkToPoint = pos
+				repeat task.wait(0.8)
+				until (Uppertorso.Position-pos).Magnitude < 4 
+			end
+		end
+	elseif settings.patroltype.Value == "LINEAR" then
+		while Patroling == true do
+			
+			local descandntcount = #settings.patrol:GetDescendants()
+			for i = 1,descandntcount do
+				
+				local pos = settings.patrol:FindFirstChild("point"..tostring(i)).Value
+				hum.WalkToPoint = pos
+				repeat task.wait(0.8) until (Uppertorso.Position-pos).Magnitude < 4 
+
+			end
+
+			for i = 1,descandntcount-1 do
+				local num = descandntcount-i
+				local pos = settings.patrol:FindFirstChild("point"..tostring(num)).Value
+				hum.WalkToPoint = pos
+				repeat task.wait(0.8)	until (Uppertorso.Position-pos).Magnitude < 4 
+			end
+			
+		end
+	end
+else-->Handle stationary guard
+	while Patroling == true do
+		local pos = settings.patrol:FindFirstChild("point1").Value
+		hum.WalkToPoint = pos
+		repeat task.wait(0.8) until (Uppertorso.Position-pos).Magnitude < 4 
+		script.Enabled = false
+	end
+end
