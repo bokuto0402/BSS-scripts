@@ -1,0 +1,77 @@
+
+--EnergyDrink = 912375556,
+
+local GamepassesTable = {
+	Bloxilicous = 911573596,
+	BloxyCola = 911848222,
+	Emotes = 840339976,
+	FlySuit = 818128169,
+	GOLDENDesertEagle = 912563040,
+	GrappleHook = 911678671,
+	Jetpack = 911808443,
+	InvisibilityDrink = 911459902,
+	WaterBottle = 911363739
+}
+
+-->Maybe add group roles here?
+local nicePeople = {"Cheesebugurd","kykyryk1","Supraa_Polska","kartoffi4","Schnuffi_2S"}
+
+local Storage = game.ServerStorage:FindFirstChild("Gamepasses")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+
+
+local function checkifplayerisniceperson  (playername)
+	for index,specialpersonname in nicePeople do 
+		if specialpersonname == playername then
+			return true
+		end
+	end 
+end
+
+
+local function onPlayerAdded(player)
+
+	local function onCharacterAdded(character)
+
+		for GamepassName, gamepassId in GamepassesTable do 
+			
+				if MarketplaceService:UserOwnsGamePassAsync(player.UserId, gamepassId) or checkifplayerisniceperson(player.Name) == true then
+
+					local tool = Storage:FindFirstChild(GamepassName) 
+					if tool then
+					    
+					    if tool.Name ~= "Emotes" then
+							
+						local clone = tool:Clone()
+						clone.Parent = player.Backpack
+						
+						elseif tool.Name == "Emotes" then
+						
+						
+						if not player.PlayerGui:WaitForChild("MainGUI"):FindFirstChild("Emotes") then
+						
+						local clone = tool:Clone()
+						clone.Parent = player.PlayerGui:FindFirstChild("MainGUI")
+						
+						end
+						
+						end
+						
+					end
+
+				end
+
+		end
+
+
+	end
+
+	if player.Character then
+		onCharacterAdded(player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacterAdded)
+	
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
