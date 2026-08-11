@@ -1,0 +1,32 @@
+-- serves as adapter between the NPC and the TurretModule
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TurretModule = require(ReplicatedStorage.Scripts.ModuleScripts.TurretModule)
+
+local turret = script.Parent
+
+-- wait until the npc is loaded
+local function waitForComponents()
+	local humanoid = turret:FindFirstChildOfClass("Humanoid")
+	local settings = turret:FindFirstChild("Settings")
+	local rightHand = turret:FindFirstChild("RightHand")
+
+	if not humanoid or not settings or not rightHand then
+		task.wait(0.1)
+		return waitForComponents()
+	end
+
+	return true
+end
+
+--intialize the npc
+local function initializeTurret()
+	if waitForComponents() then
+		 
+		local turretData = TurretModule.initialize(turret)
+
+	end
+end
+
+--start the initialization
+initializeTurret()
