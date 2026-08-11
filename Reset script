@@ -1,0 +1,155 @@
+local nospam = false
+local turret = script.Parent
+local rigtHAND = turret:FindFirstChild("RightHand")
+local hrp = turret:FindFirstChild("HumanoidRootPart")
+local hum = turret:FindFirstChildOfClass("Humanoid")
+local animator = hum:FindFirstChildOfClass("Animator")
+
+local settings = turret:FindFirstChild("Settings")
+local respawn = settings.respawns.Value
+settings.respawns.respawntime.Value = math.random(20,40)
+local respawntime = settings.respawns.respawntime.Value 
+local startpos = settings.patrol:FindFirstChild("point1").Value
+local GUN = turret:FindFirstChild("RightHand"):FindFirstChild("GUN")
+local SP = GUN:FindFirstChild("Parts"):FindFirstChild("ShootPart")
+local hum = turret.Humanoid
+local humRootPart = turret:FindFirstChild("HumanoidRootPart")
+local beforepos = Vector3.new(0,0,0)
+local nowpos =  nil
+local mainsystem = script.Parent:FindFirstChild("Turretadapter")
+
+local OOFevent = turret:FindFirstChildOfClass("RemoteEvent")
+
+
+local function OOF()
+	if nospam == false then
+		if turret:FindFirstChild("patrol") then
+			turret:FindFirstChild("patrol").Enabled = false
+		end
+
+		local animtable = animator:GetPlayingAnimationTracks()
+		for _, track in animtable do
+			track:Stop()
+		end
+
+		hum.WalkToPoint = humRootPart.Position
+
+		if respawn == true then
+			nospam = true
+			mainsystem.Enabled = false
+			GUN.Parent = rigtHAND
+			rigtHAND.A.Enabled = false
+			rigtHAND.B.Enabled = false
+			rigtHAND.C.Enabled = false
+			SP.shot.Enabled=false
+			SP.Smoke.Enabled = false
+			SP.MUZZLE.Enabled = false
+			SP.FLASH.Enabled = false
+			turret.RightFoot.CanCollide = true
+			turret.LeftFoot.CanCollide=true
+			hum.PlatformStand=true
+			hum.EvaluateStateMachine = false
+			hum.Health=0
+			humRootPart.death.Enabled = true
+			task.wait(0.5)
+			humRootPart.death.Enabled = false
+			task.wait(4.5)
+			turret.Parent= game.ReplicatedStorage.SystemStorages.SS_EnemysystemStorage.SS_EnemyStorage
+			task.wait(respawntime)
+			settings.Stunned.Value = false
+			settings.Stunned.Time.Value = 0
+			turret.Parent= game.Workspace.Characters.Enemies
+			hum.EvaluateStateMachine = true
+			turret.RightFoot.CanCollide = false
+			turret.LeftFoot.CanCollide=false
+			hum.PlatformStand=false
+			hum.Health = hum.MaxHealth
+			--turret:MoveTo(startpos)
+			for _, v in turret:GetDescendants() do
+				if v:IsA("Part") or v:IsA("MeshPart") then
+					v.Anchored = true
+				end
+			end
+			task.wait(0.05)
+			hum:MoveTo(startpos)
+			for _, v in turret:GetDescendants() do
+				if v:IsA("Part") or v:IsA("MeshPart")  then
+					v.Anchored = false
+				end
+			end
+			mainsystem.Enabled = true
+			if turret:FindFirstChild("patrol") then
+				turret:FindFirstChild("patrol").Enabled = true
+			end
+			nospam = false 
+		elseif respawn == false then
+			nospam = true
+			mainsystem.Enabled = false
+			GUN.Parent = rigtHAND
+			rigtHAND.A.Enabled = false
+			rigtHAND.B.Enabled = false
+			rigtHAND.C.Enabled = false
+			SP.shot.Enabled=false
+			SP.Smoke.Enabled = false
+			SP.MUZZLE.Enabled = false
+			SP.FLASH.Enabled = false
+			turret.RightFoot.CanCollide = true
+			turret.LeftFoot.CanCollide=true
+			hum.PlatformStand=true
+			hum.EvaluateStateMachine = false
+			hum.Health=0
+			humRootPart.death.Enabled = true
+			task.wait(0.5)
+			humRootPart.death.Enabled = false
+			task.wait(4)
+			turret:Destroy()
+		end
+	end
+end
+
+--handle stunning
+settings.Stunned.Changed:Connect(function() 
+
+	if settings.Stunned.Value == true then
+		if nospam == false then
+			nospam = true
+			if turret:FindFirstChild("patrol") then
+				turret:FindFirstChild("patrol").Enabled = false
+			end
+			local animtable = animator:GetPlayingAnimationTracks() 
+			for _, track in animtable do
+				if track.Name ~= "ShootAnim" then
+					track:Stop()
+				end
+			end
+			hum.WalkToPoint = humRootPart.Position
+			mainsystem.Enabled = false
+
+			GUN.Parent = rigtHAND
+			rigtHAND.A.Enabled = false
+			rigtHAND.B.Enabled = false
+			rigtHAND.C.Enabled = false
+
+			SP.shot.Enabled=false
+			SP.Smoke.Enabled = false
+			SP.MUZZLE.Enabled = false
+			SP.FLASH.Enabled = false
+			task.wait(settings.Stunned.Time.Value)
+			mainsystem.Enabled = true
+			settings.Stunned.Value = false
+			settings.Stunned.Time.Value = 0
+			if turret:FindFirstChild("patrol") then
+				turret:FindFirstChild("patrol").Enabled = true
+			end
+			nospam = false
+		end
+	end
+	
+end)
+
+--connect on character death
+hum.Changed:Connect(function()
+	if hum.Health <= 0 then
+		OOF()
+	end
+end)
