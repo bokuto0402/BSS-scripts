@@ -1,0 +1,28 @@
+local GunSystem = require(game.ReplicatedStorage.Scripts.ModuleScripts.GunSystemModule)
+
+local settingsTbl = {
+	tooltip = "AK-47",
+	name = "AK-47",
+	dtime = 0.01,
+	cooldown = 0.055,
+	rldtime = 2,
+	maxammo = 30,
+	damage = 20,
+	headshotbonus = 10,
+	automatic = true,
+	range = 270,
+	reloadwhenout = true,
+	idleanimid = "rbxassetid://17747384020",
+	Normalgrip = CFrame.new( 0.0942358971, -0.421475649, 1.61201143, 0.997684181, -0.0014426813, -0.0680012554, -0.00575024262, 0.9944067, -0.105461851, 0.067773059, 0.105608642, 0.99209559 ),
+	Shootgrip = CFrame.new( 0.0942358971, -0.443, 1.613, 0.997684181, -0.0014426813, -0.0680012554, -0.00575024262, 0.9944067, -0.105461851, 0.067773059, 0.105608642, 0.99209559 ),
+	guncase = "M4Case",
+	offset = Vector3.new(0.35, -0.35, -1),
+	weapontype = script.Name,
+	enabled = false,
+}
+
+local gun = GunSystem.Setup(settingsTbl, script.Parent, script.Parent:WaitForChild("Effects"),script.Parent:WaitForChild("SP"))
+
+script.Parent.Equipped:Connect(function()
+	gun.Equip()
+end)
