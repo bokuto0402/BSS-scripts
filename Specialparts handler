@@ -1,0 +1,890 @@
+local SpecialParts = workspace.SpecialParts
+local Guis = game.ReplicatedStorage.Guis
+local SMF = require(game:GetService("ReplicatedStorage"):FindFirstChild("Scripts"):FindFirstChild("ModuleScripts"):FindFirstChild("SelfmadeFunctions"))
+local SoundEffects = game.ReplicatedStorage:FindFirstChild("Music&SoundEffects").SoundEffects
+local VFX = game.ReplicatedStorage.ParticleEffects
+
+--{
+--[Instance]  = {Player1,Player2..}
+--[Instance] = {Player4,Player8..}
+--...
+--}
+--    |
+--    V
+local CurrentHitparts = {}
+
+local UnstablePartPositions = {}
+
+--{[Instance(PartName,UniqueId)]  = Position,
+--.....,
+--.....,
+--}
+
+local function PlrVulnerableCheck(Humanoid)
+	local vulnerableAttr = Humanoid:GetAttribute("vulnerable")
+	if vulnerableAttr ~= nil then
+		if Humanoid:GetAttribute("vulnerable") == false then
+			--print("humanoid is not vulnerable")
+			return false
+		else
+			--print("humanoid is vulnerable")
+			return true
+		end
+	else 
+		--print("humanoid has no attribute named 'vulnerable'")
+		return true
+	end
+end
+
+
+local function IsPlrNHasCharNDoesntAlrdyTouchAnySP (TouchingPart)
+
+	if TouchingPart:FindFirstAncestorWhichIsA("Model") then 
+
+		if game.Players:GetPlayerFromCharacter(TouchingPart:FindFirstAncestorWhichIsA("Model")) then
+
+			for specialpart,_  in CurrentHitparts do
+				if table.find(CurrentHitparts[specialpart],game.Players:GetPlayerFromCharacter(TouchingPart:FindFirstAncestorWhichIsA("Model")).Name) then
+					return false
+				end
+			end
+
+			--if TouchingPart:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid") then
+			--	if TouchingPart:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):GetAttribute("vulnerable") then
+			--		if TouchingPart:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):GetAttribute("vulnerable") == false then
+			--			return false 
+			--		end
+			--	end
+			--end
+
+			return true
+
+		else
+
+			return false
+
+		end
+
+	else
+
+		return false
+
+	end		
+
+end
+
+local function RegisterSPTouch(specialpart,Plrname)
+
+    -- Spieler als berührenden Spieler in ein Part eintragen,jenachdem ob das Part im Table schon registriert ist anders vorgehen
+	if not CurrentHitparts[specialpart] then
+		CurrentHitparts[specialpart] = {Plrname}
+	else
+		table.insert(CurrentHitparts[specialpart],Plrname)
+	end
+
+end
+
+local function UnregisterSPTouchNRemoveEmptyParts(specialpart,Plrname)
+
+    --Spieler im Part entfernen+Part entfernen falls keine Spieler mehr drin registriert sind
+
+	if CurrentHitparts[specialpart] then
+		table.remove(CurrentHitparts[specialpart] , table.find(CurrentHitparts[specialpart],Plrname))
+		if #CurrentHitparts[specialpart] == 0 then
+			CurrentHitparts[specialpart] = nil
+		end
+	end
+
+end
+
+
+
+local function evalColorSequence(sequence,time)
+	-- Wenn die Zeit 0 oder 1 ist, gib den ersten oder letzten Wert zurück
+	if time == 0 then
+		return sequence.Keypoints[1].Value
+	elseif time == 1 then
+		return sequence.Keypoints[#sequence.Keypoints].Value
+	end
+
+end
+
+
+--Reset-functions for the different parts
+local function ElectroShockEffects(charpart,specialpart,ElectricityColor)
+		--print("starting electro shock effect")
+		
+		if specialpart then
+			if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == false then return end
+		end
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then print("plr is invincible") return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		--print("Roasting player")
+		--char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+		--	UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+		--	return
+		--end)
+	
+		if specialpart then
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+		end
+
+
+
+		--effekte machen(Platformstand,flash,sound,fling-effekt)
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local sound = SoundEffects:FindFirstChild("EShockSound"):Clone()
+		local flash = VFX:FindFirstChild("flash"):Clone()
+		local Propertiestable = {
+			[hum] = {PlatformStand = false},
+			[flash] = {Enabled = false},
+			[hrp] = {AssemblyLinearVelocity = Vector3.new(0,0,0),AssemblyAngularVelocity = Vector3.new(0,0,0)},
+		}
+		flash.Color = ColorSequence.new(ElectricityColor)
+		sound.Parent = char:FindFirstChild("UpperTorso")
+		hum.PlatformStand = true
+		flash.Parent = char:FindFirstChild("UpperTorso")
+		flash.Enabled = true
+		hrp.Orientation = Vector3.new(math.random(14,29),math.random(14,29),math.random(14,29))
+		hrp.AssemblyLinearVelocity = Vector3.new(math.random(20,40),math.random(20,40),math.random(20,40))
+		hrp.AssemblyAngularVelocity = Vector3.new(math.random(14,29),math.random(14,29),math.random(14,29))
+		sound:Play()
+
+		task.wait(0.76)
+
+
+		--spieler zurückteleportieren
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+		--effekte entfernen(sound,flash)
+
+		sound:Destroy()
+
+		flash:Destroy()
+
+		if specialpart then
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+		end
+
+end
+
+local function ExplodeEffects(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		local boom = Instance.new("Explosion")
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			if boom then
+				boom:Destroy()
+			end
+			return
+		end)
+
+		local Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {PlatformStand = false},
+		}
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+
+		--effekte machen(Platformstand,explosion,fling-effekt)
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		char:FindFirstChild("HumanoidRootPart").Orientation = Vector3.new(90,char:FindFirstChild("HumanoidRootPart").Orientation.Y,char:FindFirstChild("HumanoidRootPart").Orientation.Z)
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+		boom.Parent = game.Workspace
+		boom.Position = char:FindFirstChild("HumanoidRootPart").Position
+		boom.BlastRadius = 10
+		boom.BlastPressure = 500000
+		boom.DestroyJointRadiusPercent = 0
+		task.wait(0.7)
+		if boom then
+			--falls explosion dann entfernen
+			boom:Destroy()
+		end
+
+
+		--spieler zurückteleportieren
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+		--zürücksetzen
+		char:FindFirstChild("RightFoot").CanCollide = false
+		char:FindFirstChild("LeftFoot").CanCollide = false
+
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end
+
+end
+
+local function LaserEffects(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			return
+		end)
+
+		local sound = SoundEffects:FindFirstChild("LaserTouch"):Clone()
+		local Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {PlatformStand = false}
+		}
+
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+
+		--effekt machen(sound,platformstand,death angvelocity)
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		char:FindFirstChild("HumanoidRootPart").Orientation = Vector3.new(90,char:FindFirstChild("HumanoidRootPart").Orientation.Y,char:FindFirstChild("HumanoidRootPart").Orientation.Z)
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+		sound.Parent = char:FindFirstChild("UpperTorso")
+		sound:Play()
+		task.wait(0.9)
+
+
+		--spieler zurückteleportieren
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+		--sound zerstören
+		sound:Destroy()
+		char:FindFirstChild("RightFoot").CanCollide = false
+		char:FindFirstChild("LeftFoot").CanCollide = false
+
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end
+
+end
+
+local function MudEffects(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		local Impact,Smack = SoundEffects:FindFirstChild("WetImpactsound"):Clone(),SoundEffects:FindFirstChild("Smacksound"):Clone()
+		local Bodypartsproperties = {}
+
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			Bodypartsproperties = {}
+			return
+		end)
+
+		Bodypartsproperties[char:FindFirstChildOfClass("Humanoid")] = {PlatformStand = false}
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+
+		--effekte machen(sounds,char farben,material verändern,Platformstand,deadangvlcity)
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		char:FindFirstChild("HumanoidRootPart").Orientation = Vector3.new(90,char:FindFirstChild("HumanoidRootPart").Orientation.Y,char:FindFirstChild("HumanoidRootPart").Orientation.Z)
+		char:FindFirstChild("HumanoidRootPart").Position = Vector3.new(char:FindFirstChild("HumanoidRootPart").Position.X,32.517,char:FindFirstChild("HumanoidRootPart").Position.Z)
+		local function AddPart(Part:Part)
+
+			if Part.Transparency < 1 then
+				Bodypartsproperties[Part] = {Color = Part.Color, Material = Part.Material}
+				Part.Color = specialpart.Color
+				Part.Material = specialpart.Material
+			end
+
+		end
+
+		--{bodypart = {Color = Color3.new(?,?,?), Material = Enum.Material.?}}
+		Impact.Parent = char:FindFirstChild("UpperTorso")
+		Smack.Parent = char:FindFirstChild("UpperTorso")
+		for _, thing in char:GetChildren() do
+
+			if thing:IsA("Part") or thing:IsA("MeshPart") or thing:IsA("BasePart") or thing:IsA("Accessory")  then
+
+				if thing:IsA("Accessory") then
+					for _, child in thing:GetChildren() do
+						if child:IsA("Part") or child:IsA("MeshPart") or child:IsA("BasePart") and thing.Transparency ~= 1 then
+							AddPart(child)
+							if #child:GetChildren() > 0 then
+								for _, underchild in child:GetChildren() do
+									if underchild:IsA("Part") or underchild:IsA("MeshPart") or underchild:IsA("BasePart") and thing.Transparency ~= 1 then
+										AddPart(underchild)
+									end
+								end
+							end
+						end
+					end
+				elseif thing:IsA("Part") or thing:IsA("MeshPart") or thing:IsA("BasePart") and thing.Transparency ~= 1 then	
+
+					AddPart(thing)
+
+				end
+
+
+
+			end
+
+		end
+
+
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+
+		Impact:Play()
+		Smack:Play()
+
+		task.wait(0.9)
+
+
+		--spieler zurückteleportieren
+		SMF.TeleportPlrToStage(PLR,Bodypartsproperties)
+
+		--effekte zurücksetzen
+		Bodypartsproperties = {}
+
+		--task.wait(0.25)
+		Impact:Destroy()
+		Smack:Destroy()
+		char:FindFirstChild("RightFoot").CanCollide = false
+		char:FindFirstChild("LeftFoot").CanCollide = false
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+
+	end
+
+
+end
+
+local function GetEatenEffects(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			return
+		end)
+
+		local sound = SoundEffects:FindFirstChild("PlantEatsound"):Clone()
+		local pantID,shirtID = nil,nil
+		local Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {PlatformStand = false}
+		}
+
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+		--effekte anwenden(in schlund setzen, planteatsound,kleider entfernen)
+		sound.Parent = char:FindFirstChild("UpperTorso")
+
+		--if char:FindFirstChildOfClass("Pants") then
+		--	pantID = char:FindFirstChildOfClass("Pants").PantsTemplate
+		--	char:FindFirstChildOfClass("Pants").PantsTemplate = ""
+		--	Propertiestable[char:FindFirstChildOfClass("Pants")] = {PantsTemplate = pantID}
+		--end
+		--if char:FindFirstChildOfClass("Shirt") then
+		--	shirtID = char:FindFirstChildOfClass("Shirt").ShirtTemplate
+		--	char:FindFirstChildOfClass("Shirt").ShirtTemplate = ""
+		--	Propertiestable[char:FindFirstChildOfClass("Shirt")] = {ShirtTemplate = shirtID}
+		--end
+
+
+		if char:FindFirstChild("HumanoidRootPart") then
+			sound:Play()
+			char:FindFirstChild("HumanoidRootPart").Anchored = true
+			char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+			char:FindFirstChild("HumanoidRootPart").CFrame = specialpart.CFrame
+			task.wait(0.15)
+			char:FindFirstChild("HumanoidRootPart").Anchored = false
+			task.wait(3)
+		end
+		
+		
+		--spieler zurückteleportieren
+		sound:Stop()
+		sound:Destroy()
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+
+		Propertiestable = {}
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end
+
+end
+
+local function JumpEffect(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			return
+		end)
+		local JumpEffect = game.ReplicatedStorage.Forces.JumpEffect:Clone()
+		JumpEffect.Parent = char:FindFirstChild("HumanoidRootPart")
+		JumpEffect.Attachment0 = char:FindFirstChild("HumanoidRootPart"):FindFirstChild("RootAttachment")
+		JumpEffect.VectorVelocity = Vector3.new(0,specialpart:FindFirstChild("JmpPower").Value,0)
+		JumpEffect.Enabled = true
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+
+		task.wait(0.17)
+
+		JumpEffect.Enabled = false
+
+		JumpEffect:Destroy()
+		task.wait(0.8)
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end		
+
+end
+
+local function PoisonEffects(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		local WS = char:FindFirstChildOfClass("Humanoid").WalkSpeed
+		local JP = char:FindFirstChildOfClass("Humanoid").JumpPower
+		local BCInstance = nil
+		local skinCLR = nil
+		local Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {WalkSpeed = WS,JumpPower = JP,PlatformStand = false},
+		}
+
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			Propertiestable = {
+				[char:FindFirstChildOfClass("Humanoid")] = {WalkSpeed = WS,JumpPower = JP,PlatformStand = false},
+			}
+			return
+		end)
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+
+
+		--effekte machen(deadangvlcity,bodycolors(nur falls es ein klassischer avatar ist) und ws und jp,platformstand)
+
+		if char:FindFirstChildOfClass("BodyColors") then
+
+			BCInstance = char:FindFirstChildOfClass("BodyColors")
+			skinCLR = BCInstance.TorsoColor3
+			Propertiestable[BCInstance] = {HeadColor3 = skinCLR,TorsoColor3 = skinCLR,RightArmColor3 = skinCLR,LeftArmColor3 = skinCLR,LeftLegColor3 = skinCLR,RightLegColor3 = skinCLR}
+
+			local poisonclr = nil
+
+			if string.sub(specialpart.Name,1,6) == "Hitbox" then
+
+
+				for _, GasPipe in game.Workspace.TestdayParts.TestMission.Warehouse.Floors.Floor2.Lab.Pipes.GasPipes:GetChildren() do
+
+
+					if GasPipe:IsA("Model") then
+
+
+						for _, Part in GasPipe:GetChildren() do
+
+
+							if Part.Name == tostring("GasEmitterpart"..string.sub(specialpart.Name,7,7)) then
+								
+								poisonclr = evalColorSequence(Part:FindFirstChildOfClass("ParticleEmitter").Color,0)
+
+								break
+							end
+
+						end
+
+					end
+
+				end
+
+			else
+
+				poisonclr = specialpart.Color
+
+			end
+
+			if poisonclr ~= nil then
+				BCInstance.HeadColor3 = poisonclr
+				BCInstance.TorsoColor3 = poisonclr
+				BCInstance.RightArmColor3 = poisonclr
+				BCInstance.LeftArmColor3 = poisonclr
+				BCInstance.LeftLegColor3 = poisonclr
+				BCInstance.RightLegColor3 = poisonclr
+			end
+
+		end
+
+		for i = 1,40 do
+			char:FindFirstChildOfClass("Humanoid").WalkSpeed = char:FindFirstChildOfClass("Humanoid").WalkSpeed-0.4
+			char:FindFirstChildOfClass("Humanoid").JumpPower = char:FindFirstChildOfClass("Humanoid").JumpPower-1.15
+			task.wait(0.2)
+		end
+
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		char:FindFirstChild("HumanoidRootPart").Orientation = Vector3.new(90,char:FindFirstChild("HumanoidRootPart").Orientation.Y,char:FindFirstChild("HumanoidRootPart").Orientation.Z)
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+
+		task.wait(0.5)
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+		--effekte aufheben
+		char:FindFirstChild("RightFoot").CanCollide = false
+		char:FindFirstChild("LeftFoot").CanCollide = false
+		Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {WalkSpeed = WS,JumpPower = JP,PlatformStand = false},
+		}
+
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end
+
+end
+
+local function ResetEffects(charpart,specialpart)
+		
+		if specialpart then
+			if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == false then return end
+		end
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		if PlrVulnerableCheck(char:FindFirstChildOfClass("Humanoid")) == false then return end
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			return
+		end)
+
+		local Propertiestable = {
+			[char:FindFirstChildOfClass("Humanoid")] = {PlatformStand = false}
+		}
+		
+		if specialpart then
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+			RegisterSPTouch(specialpart,PLR.Name)
+		end
+
+		--effekt anwenden(DeadAngvlcity,platformstand)
+		char:FindFirstChild("RightFoot").CanCollide = true
+		char:FindFirstChild("LeftFoot").CanCollide = true
+		char:FindFirstChild("HumanoidRootPart").Orientation = Vector3.new(90,char:FindFirstChild("HumanoidRootPart").Orientation.Y,char:FindFirstChild("HumanoidRootPart").Orientation.Z)
+		char:FindFirstChildOfClass("Humanoid").PlatformStand = true
+
+		task.wait(0.1)
+
+		--zurückteleportieren
+		SMF.TeleportPlrToStage(PLR,Propertiestable)
+
+		--effekt zurücksetzen
+		char:FindFirstChild("RightFoot").CanCollide = false
+		char:FindFirstChild("LeftFoot").CanCollide = false
+		
+		if specialpart then
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+		end
+
+end
+
+local function BreakEffect(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		local Unstablemodel = workspace:FindFirstChild("UnstableModels"):FindFirstChild(tostring("UnstableModel"..string.sub(specialpart.Name,14,14)))
+		local BreakingSnd = SoundEffects:FindFirstChild("BreakingSound"):Clone()
+		local FallingSnd = SoundEffects:FindFirstChild("FallingSound"):Clone()
+		BreakingSnd.Parent = specialpart
+		FallingSnd.Parent = specialpart
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+		task.wait(0.67)
+		--effekte anwenden(break,sound)
+		BreakingSnd:Play()
+		for _, Unstablepart in Unstablemodel:GetChildren() do
+			--table.insert(UnstablePartPositions,Unstablepart)
+			UnstablePartPositions[Unstablepart] = {Position = Unstablepart.Position,Orientation = Unstablepart.Orientation}
+			--table.remove(UnstablePartPositions,table.find(UnstablePartPositions,Unstablepart))
+			Unstablepart.Anchored = false
+		end
+
+
+		task.wait(0.5)
+		FallingSnd:Play()
+		task.wait(2)
+
+
+		--effekte zurücksetzen(break, sound)
+		for Unstablepart,_ in UnstablePartPositions do
+			Unstablepart.Anchored = true
+			Unstablepart.Position = UnstablePartPositions[Unstablepart]["Position"]
+			Unstablepart.Orientation = UnstablePartPositions[Unstablepart]["Orientation"]
+		end
+		BreakingSnd:Destroy()
+		FallingSnd:Destroy()
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end	
+
+end
+
+local function sitEffect(charpart,specialpart)
+
+	if IsPlrNHasCharNDoesntAlrdyTouchAnySP(charpart) == true then 
+
+		local char = charpart:FindFirstAncestorWhichIsA("Model")
+		local PLR = game:GetService("Players"):GetPlayerFromCharacter(char)
+		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+			UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)
+			return
+		end)
+
+		--das part in den table einfügen und den spieler als berührenden spieler einfügen
+		RegisterSPTouch(specialpart,PLR.Name)
+
+		--effekt anwenden(sit)
+		char:FindFirstChildOfClass("Humanoid").Sit = true
+		task.wait(3)
+
+
+		--effekt zurücksetzen
+		char:FindFirstChildOfClass("Humanoid").Sit = false
+
+		--spieler aus dem table entfernen und part auch falls alle spieler aus dem part entfernt sind
+		UnregisterSPTouchNRemoveEmptyParts(specialpart,PLR.Name)	
+
+	end		
+
+end
+
+
+
+--assembly a conveyor effect to a part
+local function SpeedEffect(specialpart,speed)
+	specialpart.AssemblyLinearVelocity = specialpart.CFrame.LookVector * speed
+end
+
+--assembly a spin effect to a part
+local function SpinEffect(specialpart,X,Y,Z)
+	while true do
+		specialpart.CFrame = specialpart.CFrame * CFrame.fromEulerAnglesXYZ(X,Y,Z)--Vector3.new(0,0.1,0)
+		task.wait(0.01)
+	end
+end
+
+
+
+
+local function CallEffect(PLR,charpart,specialpart,functionname,Param5)
+
+	if functionname == "ElectroShockEffects" then
+		ElectroShockEffects(charpart,specialpart,Param5)
+	elseif functionname == "ExplodeEffects" then
+		ExplodeEffects(charpart,specialpart)
+	elseif functionname == "MudEffects" then
+		MudEffects(charpart,specialpart)
+	elseif functionname == "GetEatenEffects" then
+		GetEatenEffects(charpart,specialpart)
+	elseif functionname == "JumpEffect" then
+		JumpEffect(charpart,specialpart)
+	elseif functionname == "PoisonEffects" then	
+		PoisonEffects(charpart,specialpart)
+	elseif functionname == "ResetEffects" then
+		ResetEffects(charpart,specialpart)
+	elseif functionname == "BreakEffect" then
+		BreakEffect(charpart,specialpart)
+	elseif functionname == "sitEffect" then
+		sitEffect(charpart,specialpart)
+	end
+
+end
+
+
+
+--Connections der Partgruppen zu entsprechenden Events
+for _, Electroshockpart in SpecialParts.ElectroshockParts:GetChildren() do
+
+	Electroshockpart.Touched:Connect(function(charpart)
+		ElectroShockEffects(charpart,Electroshockpart,Color3.fromRGB(255,255,0))
+	end)
+	
+end
+
+for _, Explodingpart in SpecialParts.ExplodingParts:GetChildren() do
+
+	Explodingpart.Touched:Connect(function(charpart)
+		ExplodeEffects(charpart,Explodingpart)
+	end)
+
+end
+
+for _, Laserpart in SpecialParts.LaserParts:GetChildren() do
+
+	Laserpart.Touched:Connect(function(charpart)
+		LaserEffects(charpart,Laserpart)
+	end)
+
+end
+
+for _,Mudpart in SpecialParts.MudParts:GetChildren() do
+
+	Mudpart.Touched:Connect(function(charpart)
+		MudEffects(charpart,Mudpart)
+	end)
+
+end
+
+for _, GetEatenPart in SpecialParts:FindFirstChild("GetEatenParts"):GetChildren() do
+
+	GetEatenPart.Touched:Connect(function(charpart)
+		GetEatenEffects(charpart,GetEatenPart)
+	end)
+
+end
+
+for _,JumpPart in SpecialParts:FindFirstChild("JumpParts"):GetChildren() do
+
+	if not JumpPart:IsA("Script") then
+		JumpPart.Touched:Connect(function(charpart)
+			JumpEffect(charpart,JumpPart)
+		end)
+	end
+	--JumpPart.AssemblyLinearVelocity = Vector3.new(0,JumpPart:FindFirstChild("JmpPower").Value,0)
+
+end
+
+for _, Poisonpart in SpecialParts.PoisonParts:GetChildren() do
+
+	Poisonpart.Touched:Connect(function(charpart)
+		PoisonEffects(charpart,Poisonpart)
+	end)
+
+
+end
+
+for _, ResetPart in SpecialParts.ResetParts:GetChildren() do
+	ResetPart.Touched:Connect(function(charpart)
+		ResetEffects(charpart,ResetPart)
+	end)
+end
+
+for _,SpeedPart in SpecialParts.SpeedParts:GetChildren() do
+	SpeedEffect(SpeedPart,SpeedPart:FindFirstChild("Speed").Value)
+
+	if SpeedPart:FindFirstChild("Sit").Value == true then
+		SpeedPart.Touched:Connect(function(charpart)
+			sitEffect(charpart,SpeedPart)
+		end)
+	end
+
+end
+
+for _, UnstablePart in SpecialParts.UnstableParts:GetChildren() do 
+
+	UnstablePart.Touched:Connect(function(charpart)
+		BreakEffect(charpart,UnstablePart)
+	end)
+
+end
+
+--Bei Plr-Reset mit Reset-Funktion connecten(aber ohne parttable)
+--game.ReplicatedStorage.ScriptCommunication.BindableEvents.FireEffect.Event:Connect(function(Plr,Charpart)
+--	ResetEffects(Charpart,nil)
+--end)
+
+
+
+--andere connections(CamAreas,RotatingLaserwalls,Sawblades)
+for _,cam in game.Workspace.TestdayParts.TestMission.Warehouse.Cams:GetChildren() do
+
+	if cam.RotatingElement:FindFirstChild("SurveillanceArea") then
+		
+		cam.RotatingElement.SurveillanceArea.Touched:Connect(function(charpart)
+			
+			ResetEffects(charpart,cam.RotatingElement.SurveillanceArea)
+			
+		end)
+
+	end
+	
+end
+
+for _, RotatingLaserwall in game.Workspace.TestdayParts.SwimPart.RotatingLaserWalls:GetChildren() do
+
+	for _, Laserpart in RotatingLaserwall:GetChildren() do
+
+		if Laserpart:IsA("UnionOperation") or Laserpart:IsA("Part") then
+			Laserpart.Touched:Connect(function(charpart)
+				LaserEffects(charpart,Laserpart)
+			end)
+		end
+
+	end
+
+end
+
+for _, ResetPart in SpecialParts.ResetParts:GetChildren() do
+
+	if ResetPart.Name == "CircularSawBlade" then
+
+		task.spawn(function()
+			SpinEffect(ResetPart,0,0.1,0)
+		end)
+
+	end
+
+end
+
+
+--for client effect calls
+game.ReplicatedStorage.ScriptCommunication.RemoteEvents.CallEffect.OnServerEvent:Connect(CallEffect)
