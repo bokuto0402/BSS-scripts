@@ -1,0 +1,841 @@
+
+local GunSystem = {}
+
+--Services
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+
+local screenSize = game.Workspace.CurrentCamera.ViewportSize
+local idk_X = 1/screenSize.X
+local idk_Y = 1/screenSize.Y
+
+
+--SMF-module for animations
+local SMF = require(game.ReplicatedStorage.Scripts.ModuleScripts.SelfmadeFunctions)
+
+-- settings: table with all weapon settings
+-- tool: tool-object
+-- gui: GUI-object
+-- effects: effects folder
+-- sp: shootpart
+function GunSystem.Setup(settings, tool:Tool, effects, sp:Part)
+
+	--weapon state data
+	local state = {
+		ammo = settings.maxammo,
+		usedMags = 0,
+		db = false,
+		rld = false,
+	}
+
+	--other weapon data
+	local LimitedMags = tool:FindFirstChild("LimitedMags")
+	local MaxMags = LimitedMags and LimitedMags:FindFirstChild("amount") and LimitedMags.amount.Value or 0
+
+
+
+	--player data
+	local plr = Players.LocalPlayer
+	local PlrChar = plr.Character or plr.CharacterAdded:Wait()
+	local normtorsoclr = nil
+	local WS = nil
+	local JP = nil
+	local mouse = plr:GetMouse()
+	local MOBILE_USER = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	local cam = workspace.CurrentCamera
+
+	--visual components of the weapon
+	local MagPOS = tool:FindFirstChild("MagPOS")
+	local Bolt = tool:FindFirstChild("Bolt")
+	local Boltback
+	local Magoutblot
+	local handle = tool:FindFirstChild("Handle")
+
+	--sound effects
+	local ShotFX = effects:FindFirstChild("Shot")
+	local ReloadFX = effects:FindFirstChild("Reload")
+	local NoAmmoFX = effects:FindFirstChild("NoAmmo")
+	local Hitsound = effects:FindFirstChild("Hit")
+
+	--ammo gui(for all devices)
+	local AmmoUI = game.ReplicatedStorage.Guis:FindFirstChild("Ammo"):Clone()
+	AmmoUI.Parent = tool:FindFirstChild("Effects")
+	AmmoUI.Amount.Text = state.ammo
+
+	--Bodyviewscript
+	local Bodyviewscript = plr.PlayerGui:FindFirstChild("BodyView")
+	
+
+	--raycastparams for raycasts
+	local raycastparams = RaycastParams.new()
+	raycastparams.CollisionGroup = "Default"
+	raycastparams.BruteForceAllSlow = false
+	raycastparams.RespectCanCollide = false
+	raycastparams.FilterDescendantsInstances = {}
+	raycastparams.FilterType = Enum.RaycastFilterType.Exclude
+	raycastparams.IgnoreWater = true
+
+	--empty variables
+	local randnum = 0
+	local idleanim = nil
+
+	local MC_Folder
+	local mobilecursorIMG 
+	
+	
+	local SCOPE 
+	local MobileGUI 
+	local scopin 
+	local scopeanim 
+	local ScopeBtn_Folder
+	local RB_Folder
+	local ShootBtn_Folder
+	
+
+
+	--setup default mobile gui for guns
+	if MOBILE_USER == true then
+		MobileGUI = plr.PlayerGui.MainGUI:WaitForChild("MobileGUI")
+		--setup crosshair
+		MC_Folder = game.ReplicatedStorage.Guis:WaitForChild("MobileGUI"):WaitForChild("Crosshair"):Clone()
+		MC_Folder.Parent = tool:FindFirstChild("Effects")
+		mobilecursorIMG = MC_Folder:FindFirstChild("CrosshairImg")
+		--setup reload button
+		RB_Folder = game.ReplicatedStorage.Guis.MobileGUI:WaitForChild("RLD_Btn"):Clone()-->Reload Button folder
+		RB_Folder.Parent = tool:FindFirstChild("Effects")
+		--setup shoot button
+		ShootBtn_Folder = game.ReplicatedStorage.Guis:FindFirstChild("MobileGUI"):WaitForChild("Shoot_Btn"):Clone()
+		ShootBtn_Folder.Parent = tool:FindFirstChild("Effects")
+	end
+
+	--setup scope if needed
+	if settings.weapontype == "SNIPER" or settings.weapontype == "HYBRID" then
+		--setup scope gui
+		SCOPE = game.ReplicatedStorage.Guis:FindFirstChild("Scope"):Clone()
+		SCOPE.Parent = tool:FindFirstChild("Effects")
+		SCOPE.Enabled = false
+		
+		--set scopin value instance
+		scopin = Bodyviewscript.scopin
+
+		--setup mobile scope button
+		if MOBILE_USER then
+			ScopeBtn_Folder = game.ReplicatedStorage.Guis:WaitForChild("MobileGUI"):WaitForChild("Scope_Btn"):Clone() -->Scope Button folder
+			ScopeBtn_Folder.Parent = tool:FindFirstChild("Effects")
+		end
+	end
+
+	--helper function to calculate world position with mobile fake-cursor
+	local function getWorldPositionFromMC(guiPosition)
+
+		local camera = workspace.CurrentCamera
+
+		
+		local ray = camera:ViewportPointToRay(guiPosition.X.Scale*screenSize.X, guiPosition.Y.Scale*screenSize.Y,0)
+		
+		
+		local raycastResult = workspace:Raycast(
+			ray.Origin,
+			ray.Direction * settings.range, 
+			raycastparams
+		)
+
+
+		if raycastResult then
+			--to visualize the hit pos⬇️
+			--[[
+			--local IndexPoint = Instance.new("Part")
+			--IndexPoint.Shape = Enum.PartType.Ball
+			--IndexPoint.Size = Vector3.new(0.5,0.5,0.5)
+			--IndexPoint.Anchored = true
+			--IndexPoint.Color = Color3.fromRGB(255,0,0)
+			--IndexPoint.Parent = game.Workspace
+			--IndexPoint.Position = raycastResult.Position
+			--Debris:AddItem(IndexPoint,10)
+			--]]
+			return raycastResult.Position
+		else
+			--if nothing hit, give position
+			return ray.Origin + ray.Direction * settings.range
+		end
+		
+	end
+	
+	--make bullet tracer
+	local function createVisibleTracer(startPos, endPos)
+		local bulletFolder = game.ReplicatedStorage.SystemStorages.GunsystemStorage
+		local bulletTemplate = bulletFolder and bulletFolder:FindFirstChild("Bullet")
+		local tracer = nil
+
+		
+		if bulletTemplate and bulletTemplate:IsA("BasePart") then
+			tracer = bulletTemplate:Clone()
+		end
+
+		--set stuff
+		tracer.Transparency = 0
+		tracer.Anchored = true
+		tracer.CanCollide = false
+		tracer.CanQuery = false
+		tracer.CanTouch = false
+		tracer.CastShadow = false
+		tracer.Parent = workspace
+
+		local direction = endPos - startPos
+		local distance = direction.Magnitude
+		if distance <= 0 then
+			distance = 10
+			direction = Vector3.new(0, 0, -1)
+		end
+
+		local unitDirection = direction.Unit
+		local speed = 450
+		local travelTime = math.clamp(distance / speed, 0.04, 0.18)
+
+		task.spawn(function()
+			local startTime = tick()
+
+			while tracer and tracer.Parent do
+				local alpha = (tick() - startTime) / travelTime
+				if alpha > 1 then
+					alpha = 1
+				end
+
+				local currentPos = startPos:Lerp(endPos, alpha)
+				tracer.CFrame = CFrame.new(currentPos, currentPos + unitDirection)
+
+				if alpha >= 1 then
+					break
+				end
+
+				RunService.RenderStepped:Wait()
+			end
+
+			if tracer and tracer.Parent then
+				tracer:Destroy()
+			end
+		end)
+	end
+
+	local hiddenScopeParts = {}
+
+	local function setWeaponVisibleWhileScoped(isVisible)
+		for _, descendant in ipairs(tool:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				if isVisible then
+					if hiddenScopeParts[descendant] ~= nil then
+						descendant.LocalTransparencyModifier = hiddenScopeParts[descendant]
+						hiddenScopeParts[descendant] = nil
+					end
+				else
+					if hiddenScopeParts[descendant] == nil then
+						hiddenScopeParts[descendant] = descendant.LocalTransparencyModifier
+					end
+					descendant.LocalTransparencyModifier = 1
+				end
+			end
+		end
+
+		for _, descendant in ipairs(PlrChar:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				if descendant.Name == "Left Arm"
+					or descendant.Name == "Right Arm"
+					or descendant.Name == "LeftHand"
+					or descendant.Name == "LeftLowerArm"
+					or descendant.Name == "LeftUpperArm"
+					or descendant.Name == "RightHand"
+					or descendant.Name == "RightLowerArm"
+					or descendant.Name == "RightUpperArm" then
+					if isVisible then
+						if hiddenScopeParts[descendant] ~= nil then
+							descendant.LocalTransparencyModifier = hiddenScopeParts[descendant]
+							hiddenScopeParts[descendant] = nil
+						end
+					else
+						if hiddenScopeParts[descendant] == nil then
+							hiddenScopeParts[descendant] = descendant.LocalTransparencyModifier
+						end
+						descendant.LocalTransparencyModifier = 1
+					end
+				end
+			end
+		end
+	end
+	
+	local function reload()
+
+		if state.ammo < settings.maxammo and state.rld == false and state.db == false and (LimitedMags.Value == false or state.usedMags ~= MaxMags) then
+			--set state info
+			state.rld = true
+			state.db = true
+			if effects:WaitForChild("ReloadAnim") and PlrChar:FindFirstChildOfClass("Humanoid"):FindFirstChildOfClass("Animator") then
+				local anim = PlrChar:FindFirstChildOfClass("Humanoid"):FindFirstChildOfClass("Animator"):LoadAnimation(effects:FindFirstChild("ReloadAnim"))
+				local systemsFolder = game.ReplicatedStorage.Scripts:FindFirstChild("Local")
+				local removerTemplate = systemsFolder and systemsFolder:FindFirstChild("CS_Remover")
+				local Remover = nil
+				if removerTemplate then
+					Remover = removerTemplate:Clone()
+					Remover:SetAttribute("Waittime",4)
+				else
+					warn("CS_Remover not found in ReplicatedStorage.Scripts.Local")
+				end
+				ReloadFX:Play()
+				task.wait(0.2)
+				--usedMags-System(falls enabled)
+				if LimitedMags.Value == true then
+					state.usedMags = state.usedMags + 1
+				end
+
+				--Magazin kopieren und originalmagazin unsichtbar machen
+				local Magcopy = tool:FindFirstChild("Mag"):Clone()
+				Magcopy.Parent = workspace
+				if Remover then
+					Remover.Parent = Magcopy
+					Remover.Enabled = true
+				else
+					Debris:AddItem(Magcopy, 4)
+				end
+				tool.Mag.Transparency = 1
+
+				--if tool:FindFirstChild("Handle") and tool:FindFirstChild("Mag") then
+				--	tool.Handle.Mag.Enabled = false
+				--	tool:FindFirstChild("Mag").Transparency = 0
+				--end
+
+				--Bullets unsichtbar machen damit man sie nicht sieht(nur bei Deagle)
+				if tool:FindFirstChild("Bullets") then
+					tool:FindFirstChild("Bullets").Transparency = 1
+				end
+				--Bolt zurückstellen(falls Pistol)
+				if Bolt and settings.weapontype == "PISTOL" then Bolt.Transparency = 1 end
+				if settings.weapontype == "PISTOL" then
+					if Magoutblot then Magoutblot.Transparency = 0 end
+				end
+				--Reloadanimation abspielen
+				anim:Play()
+				--Reloadzeit abwarten
+				task.wait(settings.rldtime)
+				--Ammo wieder auf Maxammo setzen
+				state.ammo = settings.maxammo
+				--Bolt einschnappen lassen(falls Pistol)
+				if Bolt then Bolt.Transparency = 0 end
+				if settings.weapontype == "PISTOL" then
+					if Magoutblot then Magoutblot.Transparency = 1 end
+				end
+				--Ammotext auf voll machen
+				AmmoUI.Amount.Text = state.ammo
+
+				--if tool:FindFirstChild("Mag") and tool:FindFirstChild("Handle") then
+				--	tool.Handle.Mag.Enabled = true
+				--	tool:FindFirstChild("Mag").Position = MagPOS.Position
+				--	tool:FindFirstChild("Mag").Orientation = MagPOS.Orientation
+				--end
+
+				--Magcopy zerstören und Mag wieder sichtbar machen
+				if Magcopy then
+					Magcopy:Destroy()
+					Magcopy = nil
+				end
+				tool.Mag.Transparency = 0
+
+				--State-Variablen verändern
+				state.rld = false
+				state.db = false
+				--Limitedmags-System handeln
+				if LimitedMags and LimitedMags.Value == true and state.usedMags == MaxMags then
+					AmmoUI.Amount.Text = 0
+					state.ammo = 0
+					state.db = true
+				end
+			end
+
+		end
+
+	end
+	
+
+	local function SwitchScope(bool)
+		--return if current weapon is not a sniper
+		if (settings.weapontype ~= "SNIPER" and settings.weapontype ~= "HYBRID") or scopin == nil then return end
+
+		if bool == true then
+			
+			scopin.Value = true
+			Bodyviewscript.FPS.Value = false
+			plr.CameraMode = Enum.CameraMode.LockFirstPerson
+
+			PlrChar.Humanoid.WalkSpeed = 5
+
+			if SCOPE then
+				SCOPE.Parent = plr.PlayerGui
+				SCOPE.Enabled = true
+			end
+
+			if Bodyviewscript.Enabled == false then Bodyviewscript.Enabled = true end
+			Bodyviewscript.CCO.Value = settings.snipeoffset
+
+			if idleanim then idleanim:Stop() end
+			if scopeanim then scopeanim:Play() end
+		elseif bool == false then
+			
+			scopin.Value = false
+			Bodyviewscript.FPS.Value = true
+			PlrChar.Humanoid.WalkSpeed = WS
+
+			if SCOPE then
+				SCOPE.Parent = tool:FindFirstChild("Effects")
+				SCOPE.Enabled = false
+			end
+			
+			Bodyviewscript.FPS_CO.Value = settings.offset
+
+
+			if scopeanim then scopeanim:Stop() end
+			if idleanim then idleanim:Play() end
+		end
+
+	end
+	
+	local function FireRay()
+
+		--stop when certain conditions are met
+		if not tool.Enabled or state.rld or state.ammo <= 0 or state.db == true then return end
+		
+
+		-->set state
+		state.db = true
+		state.ammo = state.ammo - 1
+		AmmoUI.Amount.Text = state.ammo
+
+		if ShotFX then ShotFX:Play() end-->shootsound spielen
+
+		--helper for vfx effects visualizaiton
+		local function setvfxEffects(bool)
+			for _, vfxEffect in sp:GetChildren() do
+				if vfxEffect:IsA("ParticleEmitter") then
+					vfxEffect.Enabled = bool
+				end
+			end
+		end
+			
+		local raycastresult = nil
+		local castOrigin = sp.Position
+		local castDirection = nil
+		local targetWorldPosition = nil
+
+		--raycasting
+		if MOBILE_USER == false then
+
+			targetWorldPosition = mouse.Hit.Position
+			castDirection = (targetWorldPosition - castOrigin).Unit * settings.range
+			raycastresult = workspace:Raycast(castOrigin, castDirection, raycastparams)
+
+		elseif MOBILE_USER == true then
+			
+			if Bodyviewscript.Enabled == true then
+				targetWorldPosition = getWorldPositionFromMC(mobilecursorIMG.Position+UDim2.new(0,0,0.075,0))-- +UDim2.new(0,0.01,0.07,0)
+			elseif Bodyviewscript.Enabled == false then
+				targetWorldPosition = getWorldPositionFromMC(mobilecursorIMG.Position+UDim2.new(0,0,0.116,0)) --+UDim2.new(0,0.01,0.07,0)
+			end
+			castDirection = (targetWorldPosition - castOrigin).Unit * settings.range
+			raycastresult = workspace:Raycast(castOrigin, castDirection, raycastparams)
+
+		end
+
+		local hitPosition = raycastresult and raycastresult.Position or (castOrigin + castDirection)
+
+		if raycastresult and raycastresult.Instance then
+			if raycastresult.Instance:FindFirstAncestorWhichIsA("Model") then
+				if not Players:GetPlayerFromCharacter(raycastresult.Instance:FindFirstAncestorWhichIsA("Model")) then
+
+					if raycastresult.Instance:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid") then
+						if not raycastresult.Instance:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):GetAttribute("NoHit") or raycastresult.Instance:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):GetAttribute("NoHit") == false then
+
+							if settings.weapontype == "SNIPER" then
+								if scopin and scopin.Value == false then
+									randnum = math.random(1,6)
+								else
+									randnum = 3
+								end
+							else
+								randnum = 3
+							end
+
+							-->handle headshots and normal hits
+							if raycastresult.Instance.Name == "Head" then
+								if randnum == 3 or settings.weapontype ~= "SNIPER" then
+									raycastresult.Instance:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):TakeDamage(settings.damage+settings.headshotbonus)
+								end
+							else
+								if randnum == 3 or settings.weapontype ~= "SNIPER" then
+									raycastresult.Instance:FindFirstAncestorWhichIsA("Model"):FindFirstChildOfClass("Humanoid"):TakeDamage(settings.damage)
+								end
+							end
+
+							if randnum == 3 or settings.weapontype ~= "SNIPER" or (scopin and scopin.Value == true) then
+								if Hitsound then Hitsound:Play() end
+								if settings.weapontype == "PISTOL" then
+									mouse.Icon = "http://www.roblox.com/asset/?id=12797875424"
+								elseif settings.weapontype == "AR" or settings.weapontype == "HYBRID" then
+									mouse.Icon = "http://www.roblox.com/asset/?id=5341007131"
+								elseif settings.weapontype == "SNIPER" then
+									mouse.Icon = "http://www.roblox.com/asset/?id=5341007131"
+								end
+								if MOBILE_USER == true and mobilecursorIMG then
+									mobilecursorIMG.ImageColor3 = Color3.new(1, 0, 0)
+								end
+							end
+
+						end
+					end
+				end
+			end
+		end
+
+
+		-->case ejection
+		local GunCasesFolder = game.ReplicatedStorage.SystemStorages.GunsystemStorage.GunCases
+		local caseModel = GunCasesFolder and GunCasesFolder:FindFirstChild(settings.guncase)
+		if caseModel then
+			local BCase = caseModel:Clone()
+			BCase.Parent = workspace
+
+			if tool:FindFirstChild("output") then
+				if BCase:IsA("BasePart") then
+					BCase.CFrame = tool.output.CFrame
+				elseif BCase:IsA("Model") then
+					BCase:PivotTo(tool.output.CFrame)
+				end
+			end
+
+			Debris:AddItem(BCase, 1.5)
+		end
+
+		local Explosion = Instance.new("Explosion")
+		if settings.weapontype == "PISTOL" and Boltback then
+			Explosion.Position = Boltback.Position
+		elseif settings.weapontype ~= "PISTOL" and Bolt then
+			Explosion.Position = Bolt.Position
+		else
+			Explosion.Position = sp.Position
+		end
+		Explosion.Parent = workspace
+		Explosion.ExplosionType = Enum.ExplosionType.NoCraters
+		Explosion.Visible = false
+		Explosion.BlastRadius = 1
+		Explosion.DestroyJointRadiusPercent = 0
+		Explosion.BlastPressure = 20000
+
+
+
+		--> vfx-effects, knockback-effect, bullet visualization
+		setvfxEffects(true)
+		task.wait(0.05)
+		tool.Grip = settings.Shootgrip
+
+		local tracerStart = sp.Position
+		createVisibleTracer(tracerStart, hitPosition)
+
+		
+		Explosion:Destroy()
+		
+		--reset randnum
+		randnum = nil
+
+		coroutine.wrap(function()
+
+			--let bolt glide backward
+			if settings.weapontype ~= "SNIPER" and Boltback and Bolt then
+				Boltback.Transparency = 0
+				Bolt.Transparency = 1
+			end
+
+			task.wait(0.05)
+			setvfxEffects(false)
+			
+			--let bolt glide forward
+			if settings.weapontype ~= "SNIPER" and Boltback and Bolt then
+				Boltback.Transparency = 1
+				Bolt.Transparency = 0
+			end
+
+			task.wait(0.05)
+
+			--make normal grip again
+			tool.Grip = settings.Normalgrip
+
+			-->reset to normal cursor
+			if settings.weapontype == "PISTOL" then
+				mouse.Icon = "http://www.roblox.com/asset/?id=13284624273"
+			elseif settings.weapontype == "AR" or settings.weapontype == "HYBRID" then
+				mouse.Icon = "http://www.roblox.com/asset/?id=316279304"
+			elseif settings.weapontype == "SNIPER" then
+				mouse.Icon = "http://www.roblox.com/asset/?id=9947945465"
+			end
+
+			if MOBILE_USER == true and mobilecursorIMG then
+				mobilecursorIMG.ImageColor3 = Color3.new(0, 0, 0)
+			end
+
+		end)()
+
+		task.wait(settings.cooldown)
+
+		state.db = false
+
+		-->auto reload
+		if state.ammo == 0 then
+			if NoAmmoFX then NoAmmoFX:Play() end
+			reload()
+		end
+
+
+	end
+
+	local function ResetStats()
+		
+		--disable tool
+		tool.Enabled = false
+		
+		--reset camera view
+		Bodyviewscript.FPS_CO.Value = Vector3.new(0, 0, -0.7)
+		
+		mouse.Icon = ""
+
+		-->reset JP and WS
+		PlrChar:FindFirstChildOfClass("Humanoid").JumpPower = JP
+		PlrChar:FindFirstChildOfClass("Humanoid").WalkSpeed = WS
+
+		-->end scopin if active
+		if scopin ~= nil then
+			if scopin.Value == true then
+				SwitchScope(false)
+			end
+		end
+
+		-->stop animations
+		if idleanim ~= nil then idleanim:Stop() end
+		if scopeanim ~= nil then scopeanim:Stop() end
+
+		-->remove guis
+		AmmoUI.Parent = tool:FindFirstChild("Effects")
+		if MOBILE_USER then
+			if MC_Folder then MC_Folder.Parent = tool:FindFirstChild("Effects") end
+			if ScopeBtn_Folder then ScopeBtn_Folder.Parent = tool:FindFirstChild("Effects") end
+			if RB_Folder then RB_Folder.Parent = tool:FindFirstChild("Effects") end
+			if ShootBtn_Folder then ShootBtn_Folder.Parent = tool:FindFirstChild("Effects") end
+		end
+		setWeaponVisibleWhileScoped(true)
+
+	end
+
+	local function Equip()
+		
+		--set camera view
+		Bodyviewscript.FPS_CO.Value = settings.offset
+		
+		-->setup anims
+		if settings.idleanimid ~= "" then
+			-->idle-animation
+			idleanim = SMF.LoadAnim(PlrChar,settings.idleanimid,true,false,Enum.AnimationPriority.Action2)
+			idleanim:Play()
+
+			-->scope-animation
+			if settings.weapontype == "SNIPER" or settings.weapontype == "HYBRID" then
+				scopeanim = SMF.LoadAnim(PlrChar,game.ReplicatedStorage.Animations.Scoping.AnimationId,true,false,Enum.AnimationPriority.Action2)
+			end
+
+		end
+
+		if MOBILE_USER then
+			if Bodyviewscript.Enabled == true then-->if 1st person
+				mobilecursorIMG.Position = UDim2.new(0.5, 0, 0.5, 0)-->lock to middle
+			elseif Bodyviewscript.Enabled == false then-->if 3rd person
+				mobilecursorIMG.Position = UDim2.new(0.5,0,0.2,0)-->set bit above char
+			end
+		end
+
+		--setting up ignore list--
+		local IgnoreList = {}
+		--Setup default ignore list for every gun type
+		table.insert(IgnoreList,PlrChar)
+		table.insert(IgnoreList,game.Workspace.Zones.ToolZones)
+		table.insert(IgnoreList,game.Workspace.Zones.TouchZones)
+		if game.Workspace:FindFirstChild("InvisibleParts") then
+			table.insert(IgnoreList,game.Workspace.InvisibleParts)
+		end
+		--Setup additional ignore Instances for sniper and hybrid(snipertowers+touchzones)
+		if settings.weapontype == "SNIPER" or settings.weapontype == "HYBRID" then
+			if game.Workspace:FindFirstChild("TestdayParts") then
+				if game.Workspace.TestdayParts:FindFirstChild("TestMission") then
+					if game.Workspace.TestdayParts.TestMission:FindFirstChild("Warehouse") then
+						if game.Workspace.TestdayParts.TestMission.WarehouseSite:FindFirstChild("SniperTower") then
+							table.insert(IgnoreList,game.Workspace.TestdayParts.TestMission.WarehouseSite.SniperTower)
+						end
+						if game.Workspace.TestdayParts.TestMission.Warehouse.Yard.SniperTowers:FindFirstChild("SniperTower1") then
+							table.insert(IgnoreList,game.Workspace.TestdayParts.TestMission.Warehouse.Yard.SniperTowers.SniperTower1)
+						end
+						if game.Workspace.TestdayParts.TestMission.Warehouse.Yard.SniperTowers:FindFirstChild("SniperTower2") then
+							table.insert(IgnoreList,game.Workspace.TestdayParts.TestMission.Warehouse.Yard.SniperTowers.SniperTower2)
+						end
+					end
+				end
+			end
+		end
+		raycastparams.FilterDescendantsInstances = IgnoreList
+		IgnoreList = {}
+
+		-->set JP and WS + save the values
+		JP = PlrChar:FindFirstChildOfClass("Humanoid").JumpPower
+		WS = PlrChar:FindFirstChildOfClass("Humanoid").WalkSpeed
+		PlrChar:FindFirstChildOfClass("Humanoid").JumpPower = 0
+
+		-->setup guis
+		AmmoUI.Parent = plr.PlayerGui
+		if MOBILE_USER then
+			if MC_Folder then MC_Folder.Parent = MobileGUI end
+			if RB_Folder then RB_Folder.Parent = MobileGUI end
+			if ScopeBtn_Folder then ScopeBtn_Folder.Parent = MobileGUI end
+			if ShootBtn_Folder then ShootBtn_Folder.Parent = MobileGUI end
+		end
+
+		if settings.weapontype == "PISTOL" then
+			if MOBILE_USER and mobilecursorIMG then
+				mobilecursorIMG.Image = "rbxassetid://16990047869"
+			else
+				mouse.Icon = "http://www.roblox.com/asset/?id=13284624273"
+			end
+			Magoutblot = tool:WaitForChild("Magout")
+			Boltback = tool:WaitForChild("Boltback")
+		elseif settings.weapontype == "AR" or settings.weapontype == "HYBRID" then
+			if MOBILE_USER and mobilecursorIMG then
+				mobilecursorIMG.Size = UDim2.new(0,80,0,80)
+				mobilecursorIMG.Image = "rbxassetid://316279304"
+			else
+				mouse.Icon = "http://www.roblox.com/asset/?id=316279304"
+			end
+			Boltback = tool:WaitForChild("Boltback")
+		elseif settings.weapontype == "SNIPER" then
+			if MOBILE_USER then
+				mobilecursorIMG.Image = "rbxassetid://2106032398"
+			else
+				mouse.Icon = "http://www.roblox.com/asset/?id=9947945465"
+			end
+		end
+		
+	
+		-->react to mouseclickevents or buttonclicks
+		if settings.automatic == true then
+			if MOBILE_USER == false then
+				mouse.Button1Down:Connect(function()
+					state.hold = true
+					while state.hold do
+						RunService.RenderStepped:Wait()
+						if not state.rld then FireRay() end
+					end
+				end)
+				mouse.Button1Up:Connect(function() state.hold = false end)
+			elseif MOBILE_USER == true then
+				ShootBtn_Folder.Button.InputBegan:Connect(function()
+					state.hold = true
+					while state.hold do
+						RunService.RenderStepped:Wait()
+						if not state.rld then FireRay() end
+					end
+				end)
+				ShootBtn_Folder.Button.InputEnded:Connect(function() state.hold = false end)
+			end
+		elseif settings.automatic == false then
+			if MOBILE_USER == false then
+				mouse.Button1Down:Connect(function()
+					if not state.rld then FireRay() end
+				end)
+			elseif MOBILE_USER == true then
+				ShootBtn_Folder.Button.Activated:Connect(function()
+					--print("shootbutton pressed")
+					if not state.rld then FireRay() end
+				end)
+				--print("connected to shootbutton")
+			end
+		end
+		
+		-->if character dies
+		if PlrChar:FindFirstChildOfClass("Humanoid") then
+			PlrChar:FindFirstChildOfClass("Humanoid").Died:Connect(function(attribute)
+				ResetStats()
+			end)
+		end
+
+		--If tool is destroyed, reset
+		tool.Destroying:Connect(ResetStats)
+
+		--If tool is unequipped, reset
+		tool.Unequipped:Connect(ResetStats)
+		
+		--enable tool
+		tool.Enabled = true
+
+	end
+	
+	--handle keybinds
+	UserInputService.InputBegan:Connect(function(input)
+		if not tool.Enabled then return end
+		if input.UserInputType == Enum.UserInputType.Keyboard then
+			if input.KeyCode == Enum.KeyCode.R then reload() end
+			if input.KeyCode == Enum.KeyCode.Q then
+				repeat task.wait(0.1) until scopin
+				if scopin.Value == true then
+					SwitchScope(false)
+				elseif scopin.Value == false then
+					SwitchScope(true)
+				end 
+			end
+		end
+	end)
+
+	--handle mobile btns
+	if MOBILE_USER == true and MobileGUI then
+
+		--handle reloading
+		RB_Folder.Button.Activated:Connect(function()
+			if tool.Enabled then
+				reload()
+			end
+		end)
+		
+		--handle scoping
+		if ScopeBtn_Folder then
+			ScopeBtn_Folder.Button.Activated:Connect(function()
+				if tool.Enabled then
+					if scopin.Value == true then
+						SwitchScope(false)
+					elseif scopin.Value == false then
+						SwitchScope(true)
+					end 
+				end
+			end)
+		end
+
+		Bodyviewscript:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if tool.enabled == false then return end
+			if Bodyviewscript.Enabled == true then-->if 1st person
+				mobilecursorIMG.Position = UDim2.new(0.5, 0,0.5, 0)-->lock to middle
+			elseif Bodyviewscript.Enabled == false then
+				mobilecursorIMG.Position = UDim2.new(0.5,0,0.2,0)-->set bit above char
+			end
+		end)
+
+	end
+
+	--return functions
+	return {
+		Reload = reload,
+		Fire = FireRay,
+		Equip = Equip,
+	}
+
+end
+
+return GunSystem
